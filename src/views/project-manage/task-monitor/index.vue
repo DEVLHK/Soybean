@@ -1,7 +1,7 @@
 <script setup lang="tsx">
 import { computed, nextTick, onMounted, reactive, ref, toRaw, watch } from 'vue';
 import { NButton, NTag, NTooltip } from 'naive-ui';
-import type { DataTableColumns } from 'naive-ui';
+import type { CascaderOption, DataTableColumns, SelectOption } from 'naive-ui';
 import * as XLSX from 'xlsx';
 import {
   fetchGetMemberTaskDetail,
@@ -73,12 +73,14 @@ function accountOfRow(row: Api.ProjectManage.MemberTaskSummaryRecord) {
 }
 
 /** fuzzy filter select options by label and value, case-insensitive (member/team dropdowns) */
-function filterFuzzyOption(pattern: string, option: Api.ProjectManage.FilterOption) {
+function filterFuzzyOption(pattern: string, option: SelectOption) {
   const keyword = pattern.trim().toLowerCase();
   if (!keyword) {
     return true;
   }
-  return option.label.toLowerCase().includes(keyword) || option.value.toLowerCase().includes(keyword);
+  const label = String(option.label ?? '');
+  const value = String(option.value ?? '');
+  return label.toLowerCase().includes(keyword) || value.toLowerCase().includes(keyword);
 }
 
 /** fuzzy filter: match project/execution label or id */
@@ -262,7 +264,7 @@ function renderProjectExecutionLabel(option: { label?: string; value?: string | 
 }
 
 /** custom expand arrow for parent rows: record the opened project when navigating via the arrow */
-function renderProjectExecutionSuffix(option: { value?: string | number; children?: unknown[] }) {
+function renderProjectExecutionSuffix({ option }: { option: CascaderOption }) {
   if (!option.children?.length) {
     return null;
   }
@@ -352,6 +354,28 @@ const detailSorter = ref<{ field: string | null; order: 'ascend' | 'descend' | n
   order: null
 });
 
+/** ---------- 非汇总列表 ---------- */
+const detailData = ref<Api.ProjectManage.MemberTaskDetailRecord[]>([]);
+const detailLoading = ref(false);
+
+const detailPagination = reactive({
+  page: 1,
+  pageSize: 10,
+  itemCount: 0,
+  showSizePicker: true,
+  pageSizes: pageSizeOptions,
+  prefix: paginationTotalPrefix,
+  onChange: (page: number) => {
+    detailPagination.page = page;
+    loadDetail();
+  },
+  onUpdatePageSize: (pageSize: number) => {
+    detailPagination.pageSize = pageSize;
+    detailPagination.page = 1;
+    loadDetail();
+  }
+});
+
 function handleSummarySorter(sorter: {
   columnKey?: string | number;
   field?: string;
@@ -405,28 +429,6 @@ async function loadSummary() {
     summaryPagination.itemCount = data.total;
   }
 }
-
-/** ---------- 非汇总列表 ---------- */
-const detailData = ref<Api.ProjectManage.MemberTaskDetailRecord[]>([]);
-const detailLoading = ref(false);
-
-const detailPagination = reactive({
-  page: 1,
-  pageSize: 10,
-  itemCount: 0,
-  showSizePicker: true,
-  pageSizes: pageSizeOptions,
-  prefix: paginationTotalPrefix,
-  onChange: (page: number) => {
-    detailPagination.page = page;
-    loadDetail();
-  },
-  onUpdatePageSize: (pageSize: number) => {
-    detailPagination.pageSize = pageSize;
-    detailPagination.page = 1;
-    loadDetail();
-  }
-});
 
 async function loadDetail() {
   detailLoading.value = true;
@@ -527,7 +529,7 @@ const exportScopeOptions = [
 async function fetchAllRows<T>(
   fetcher: (p: { current: number; pageSize: number }) => Promise<{
     error: unknown;
-    data: Api.Common.PaginatingQueryRecord<T> | undefined;
+    data: Api.Common.PaginatingQueryRecord<T> | null | undefined;
   }>
 ): Promise<T[]> {
   const pageSize = 500;
@@ -557,7 +559,7 @@ async function handleExportExcel(scope: ExportScope) {
     const filters: TaskSearchValues = scope === 'search' ? toRaw(appliedFilters.value) : { ...defaultSearchValues };
     const sp = splitProjectExecution(filters.projectExecutions);
 
-    const summaryRows = await fetchAllRows(p =>
+    const summaryRows = await fetchAllRows<Api.ProjectManage.MemberTaskSummaryRecord>(p =>
       fetchGetMemberTaskSummary({
         current: p.current,
         pageSize: p.pageSize,
@@ -570,7 +572,7 @@ async function handleExportExcel(scope: ExportScope) {
       })
     );
 
-    const detailRows = await fetchAllRows(p =>
+    const detailRows = await fetchAllRows<Api.ProjectManage.MemberTaskDetailRecord>(p =>
       fetchGetMemberTaskDetail({ current: p.current, pageSize: p.pageSize, ...buildFilterParams(filters) })
     );
 

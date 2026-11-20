@@ -85,6 +85,81 @@ export const generatedRoutes: GeneratedRoute[] = [
     ]
   },
   {
+    name: 'dept',
+    path: '/dept',
+    component: 'layout.base',
+    meta: {
+      title: 'dept',
+      i18nKey: 'route.dept'
+    },
+    children: [
+      {
+        name: 'dept_skill',
+        path: '/dept/skill',
+        meta: {
+          title: 'dept_skill',
+          i18nKey: 'route.dept_skill'
+        },
+        children: [
+          {
+            name: 'dept_skill_compare',
+            path: '/dept/skill/compare',
+            component: 'view.dept_skill_compare',
+            meta: {
+              title: 'dept_skill_compare',
+              i18nKey: 'route.dept_skill_compare'
+            }
+          },
+          {
+            name: 'dept_skill_dashboard',
+            path: '/dept/skill/dashboard',
+            component: 'view.dept_skill_dashboard',
+            meta: {
+              title: 'dept_skill_dashboard',
+              i18nKey: 'route.dept_skill_dashboard'
+            }
+          },
+          {
+            name: 'dept_skill_department',
+            path: '/dept/skill/department',
+            component: 'view.dept_skill_department',
+            meta: {
+              title: 'dept_skill_department',
+              i18nKey: 'route.dept_skill_department'
+            }
+          },
+          {
+            name: 'dept_skill_library',
+            path: '/dept/skill/library',
+            component: 'view.dept_skill_library',
+            meta: {
+              title: 'dept_skill_library',
+              i18nKey: 'route.dept_skill_library'
+            }
+          },
+          {
+            name: 'dept_skill_maintain',
+            path: '/dept/skill/maintain',
+            component: 'view.dept_skill_maintain',
+            meta: {
+              title: 'dept_skill_maintain',
+              i18nKey: 'route.dept_skill_maintain'
+            }
+          },
+          {
+            name: 'dept_skill_setting',
+            path: '/dept/skill/setting',
+            component: 'view.dept_skill_setting',
+            meta: {
+              title: 'dept_skill_setting',
+              i18nKey: 'route.dept_skill_setting'
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
     name: 'function',
     path: '/function',
     component: 'layout.base',

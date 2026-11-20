@@ -7,6 +7,14 @@ export const enableStatusRecord: Record<Api.Common.EnableStatus, App.I18n.I18nKe
 
 export const enableStatusOptions = transformRecordToOption(enableStatusRecord);
 
+/** 技能画像模块的启用状态（字符串枚举） */
+export const skillStatusRecord: Record<Api.DeptSkill.SkillStatus, App.I18n.I18nKey> = {
+  '1': 'page.deptSkill.common.statusEnable',
+  '2': 'page.deptSkill.common.statusDisable'
+};
+
+export const skillStatusOptions = transformRecordToOption(skillStatusRecord);
+
 export const userGenderRecord: Record<Api.SystemManage.UserGender, App.I18n.I18nKey> = {
   '1': 'page.manage.user.gender.male',
   '2': 'page.manage.user.gender.female'

@@ -1,7 +1,7 @@
 <script setup lang="tsx">
 import { computed, onMounted, onUnmounted, reactive, ref, shallowRef, watch } from 'vue';
 import { gantt } from 'dhtmlx-gantt';
-import type { GanttConfigOptions, ZoomLevel } from 'dhtmlx-gantt';
+import type { GanttConfigOptions, ZoomLevel, SerializedTask, Task } from 'dhtmlx-gantt';
 import 'dhtmlx-gantt/codebase/dhtmlxgantt.css';
 
 defineOptions({
@@ -160,7 +160,7 @@ function initGantt() {
     const task = gantt.getTask(id);
     if (task.$type !== 'task' || !task.parent) return true;
     const row = timelines.value.find(t => t.id === String(task.id));
-    if (!row) return true;
+    if (!row || !task.end_date) return true;
     const fmt = gantt.date.date_to_str('%Y-%m-%d');
     // gantt end_date is exclusive; display end = last day
     row.start = fmt(task.start_date);
@@ -171,13 +171,14 @@ function initGantt() {
 
 function renderGantt() {
   if (!ganttRef.value) return;
-  const data = [
+  const data: (SerializedTask | Task)[] = [
     ...phases.value.map(p => {
       const span = phaseSpan(p.id);
       return {
         id: p.id,
         text: p.name,
-        type: gantt.config.types.project,
+        // types.project 类型为 string | number | undefined，序列化时收窄为 string
+        type: String(gantt.config.types.project),
         start_date: span.start,
         end_date: span.end,
         open: true
@@ -291,7 +292,7 @@ const entryColumns = [
     key: 'actions',
     width: 70,
     align: 'center' as const,
-    render(row) {
+    render(row: { id: string; kind: string }) {
       return (
         <NButton size="tiny" quaternary type="error" onClick={() => handleRemoveRow(row.id, row.kind)}>
           删除

@@ -39,6 +39,14 @@ declare module "@elegant-router/types" {
     "alova": "/alova";
     "alova_request": "/alova/request";
     "alova_scenes": "/alova/scenes";
+    "dept": "/dept";
+    "dept_skill": "/dept/skill";
+    "dept_skill_compare": "/dept/skill/compare";
+    "dept_skill_dashboard": "/dept/skill/dashboard";
+    "dept_skill_department": "/dept/skill/department";
+    "dept_skill_library": "/dept/skill/library";
+    "dept_skill_maintain": "/dept/skill/maintain";
+    "dept_skill_setting": "/dept/skill/setting";
     "function": "/function";
     "function_hide-child": "/function/hide-child";
     "function_hide-child_one": "/function/hide-child/one";
@@ -156,6 +164,7 @@ declare module "@elegant-router/types" {
     | "500"
     | "about"
     | "alova"
+    | "dept"
     | "function"
     | "home"
     | "iframe-page"
@@ -193,6 +202,12 @@ declare module "@elegant-router/types" {
     | "about"
     | "alova_request"
     | "alova_scenes"
+    | "dept_skill_compare"
+    | "dept_skill_dashboard"
+    | "dept_skill_department"
+    | "dept_skill_library"
+    | "dept_skill_maintain"
+    | "dept_skill_setting"
     | "function_hide-child_one"
     | "function_hide-child_three"
     | "function_hide-child_two"

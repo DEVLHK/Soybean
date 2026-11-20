@@ -150,6 +150,10 @@ declare namespace Api {
       execution?: string | null;
       /** 到期范围过滤，口径与汇总 overdue/dueToday/notDue/holding 一致；缺省 all */
       dueRange?: 'all' | 'overdue' | 'dueToday' | 'notDue' | 'holding' | null;
+      /** 排序字段（后端字段名） */
+      sortField?: string | null;
+      /** 排序方向：asc / desc */
+      sortOrder?: string | null;
     }
 
     /** 成员上日逾期/完成任务清单查询参数（读每日快照） */
@@ -166,18 +170,18 @@ declare namespace Api {
       projectIds?: string | null;
     }
 
-    /** 下拉选项（label 与 value 同值） */
-    interface FilterOption {
+    /** 下拉选项（label 与 value 同值；用 type alias 以获得隐式索引签名，兼容 naive-ui 的 CascaderOption/SelectOption） */
+    type FilterOption = {
       label: string;
       value: string;
-    }
+    };
 
     /** 项目→执行 二级联动选项（value 带 p-/e- 前缀区分项目与执行） */
-    interface ProjectExecutionOption {
+    type ProjectExecutionOption = {
       label: string;
       value: string;
       children: FilterOption[];
-    }
+    };
 
     /** 任务监控页搜索区下拉选项分组 */
     interface TaskMonitorFilterOptions {

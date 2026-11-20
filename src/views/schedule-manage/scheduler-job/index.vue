@@ -641,15 +641,12 @@ const runLogPagination = reactive({
   pageSizes: [10, 20, 50, 100],
   onChange: (page: number) => {
     runLogPagination.page = page;
-    runLogSearch(
-      { current: runLogPagination.page, pageSize: runLogPagination.pageSize, filters: {}, sorter: null },
-      {}
-    );
+    reloadRunLog();
   },
   onUpdatePageSize: (pageSize: number) => {
     runLogPagination.pageSize = pageSize;
     runLogPagination.page = 1;
-    runLogSearch({ current: 1, pageSize: runLogPagination.pageSize, filters: {}, sorter: null }, {});
+    reloadRunLog();
   }
 });
 
@@ -675,6 +672,11 @@ const {
   table: { tableProps: runLogTableProps },
   run: runLogSearch
 } = useNDataTable(fetchRunLog, { manual: true });
+
+/** re-query run log with the current pagination state (hoisted use keeps pagination callbacks rule-clean) */
+function reloadRunLog() {
+  runLogSearch({ current: runLogPagination.page, pageSize: runLogPagination.pageSize, filters: {}, sorter: null }, {});
+}
 
 function handleOpenRunLog(row: Api.ScheduleManage.SchedulerJobRecord) {
   runLogJobId.value = row.id;
@@ -977,8 +979,8 @@ function handleRunLogFilterChange() {
     </NModal>
 
     <RunLogContentModal
-      v-model:show="runLogContentVisible"
       :id="currentRunLog?.id ?? null"
+      v-model:show="runLogContentVisible"
       :script-name="currentRunLog?.scriptName ?? ''"
       :output="currentRunLog?.output ?? ''"
       :status="currentRunLog?.status ?? ''"

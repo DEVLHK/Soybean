@@ -332,6 +332,12 @@ function validateParamRows(): boolean {
   return true;
 }
 
+/** ---------- script content editing (edit mode only) ---------- */
+/** cached content to submit; null = unmodified (nothing sent to backend) */
+const scriptContentCache = ref<string | null>(null);
+/** content fetched from the server when the code modal opened (baseline for change detection) */
+const scriptContentOriginal = ref<string | null>(null);
+
 async function handleSubmit() {
   await validate();
 
@@ -400,11 +406,6 @@ async function handleDelete(row: Api.ScheduleManage.ScriptInfoRecord) {
   });
 }
 
-/** ---------- script content editing (edit mode only) ---------- */
-/** cached content to submit; null = unmodified (nothing sent to backend) */
-const scriptContentCache = ref<string | null>(null);
-/** content fetched from the server when the code modal opened (baseline for change detection) */
-const scriptContentOriginal = ref<string | null>(null);
 const codeModalVisible = ref(false);
 const codeModalLoading = ref(false);
 /** editing buffer inside the code modal */
@@ -885,6 +886,7 @@ function handleEditUploadChange({ fileList }: { fileList: UploadFileInfo[] }) {
   font-size: 13px;
 }
 </style>
+
 <style>
 /* the code modal is teleported to body: non-scoped styles.
    fit the viewport and let the card content flex */
@@ -1010,6 +1012,7 @@ function handleEditUploadChange({ fileList }: { fileList: UploadFileInfo[] }) {
   --hl-built-in: #c18401;
 }
 </style>
+
 <style>
 /* edit-script modal is teleported to body: cap it to the viewport size */
 .edit-script-modal {

@@ -332,6 +332,7 @@ declare namespace App {
         columnSetting: string;
         config: string;
         confirm: string;
+        save: string;
         delete: string;
         deleteSuccess: string;
         confirmDelete: string;
@@ -726,6 +727,7 @@ declare namespace App {
             loadEarlier: string;
             pollingTip: string;
             loadingMore: string;
+            frequency: string;
           };
           scriptManage: {
             scriptName: string;
@@ -751,6 +753,118 @@ declare namespace App {
             addScript: string;
             editScript: string;
             deleteConfirm: string;
+            mandatory: string;
+          };
+        };
+        deptSkill: {
+          common: {
+            dept: string;
+            deptPlaceholder: string;
+            position: string;
+            positionPlaceholder: string;
+            keywordPlaceholder: string;
+            status: string;
+            statusEnable: string;
+            statusDisable: string;
+            empNo: string;
+            empName: string;
+            hireDate: string;
+            email: string;
+            phone: string;
+            remark: string;
+            updateTime: string;
+            category: string;
+            categoryPlaceholder: string;
+            skillName: string;
+            skillNamePlaceholder: string;
+            description: string;
+            sort: string;
+            level: string;
+            certified: string;
+            certName: string;
+            employeeCount: string;
+            deptCount: string;
+            skillCount: string;
+            avgLevel: string;
+          };
+          dashboard: {
+            headcount: string;
+            coverageRate: string;
+            toImproveCount: string;
+            heatmap: string;
+            heatmapTip: string;
+            radar: string;
+            topSkills: string;
+            distribution: string;
+            gaps: string;
+            expertInfo: string;
+            needTraining: string;
+            suggestTraining: string;
+            export: string;
+            exportSuccess: string;
+            unevaluated: string;
+            masteredPeople: string;
+          };
+          maintain: {
+            employeeList: string;
+            addEmployee: string;
+            editEmployee: string;
+            deleteEmployeeTip: string;
+            infoCard: string;
+            deptPath: string;
+            skillTable: string;
+            addSkill: string;
+            addSkillTitle: string;
+            addSkillPlaceholder: string;
+            addSkillEmpty: string;
+            remove: string;
+            updatedBy: string;
+            unsaved: string;
+            saveTip: string;
+            leaveConfirm: string;
+            radar: string;
+            radarSelf: string;
+            radarDept: string;
+            radarTarget: string;
+            selectTip: string;
+          };
+          library: {
+            categories: string;
+            skills: string;
+            addCategory: string;
+            editCategory: string;
+            categoryName: string;
+            addSkill: string;
+            editSkill: string;
+            deleteCategoryTip: string;
+            deleteSkillTip: string;
+          };
+          compare: {
+            filterTitle: string;
+            summary: string;
+            targetLevel: string;
+            headcount: string;
+            noData: string;
+          };
+          department: {
+            deptName: string;
+            deptNamePlaceholder: string;
+            parentDept: string;
+            parentTop: string;
+            employeeCount: string;
+            addTop: string;
+            addChild: string;
+            deleteTip: string;
+            searchPlaceholder: string;
+          };
+          setting: {
+            card: string;
+            targetLevel: string;
+            expertLevel: string;
+            gapAlertMinExperts: string;
+            masteredLevel: string;
+            updateBy: string;
+            updateTime: string;
           };
         };
         proNaive: {
