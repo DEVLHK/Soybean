@@ -212,5 +212,114 @@ declare namespace Api {
       /** 最后指派时间 "YYYY-MM-DD HH:mm:ss"，无指派记录为 null */
       lastAssignedDate: string | null;
     }
+
+    /** ==================== 缺陷批量指派（projectManage/bugAssign，契约 docs/bug-manage/bug-assign-design.md） ==================== */
+
+    /** 指派日志状态：0 进行中 / 1 全部成功 / 2 部分成功 / 3 全部失败 */
+    type BugAssignLogStatus = '0' | '1' | '2' | '3';
+
+    /** 缺陷批量指派下拉选项（成员/状态；项目选项为前端常量） */
+    interface BugAssignFilterOptions {
+      /** label=姓名(realname)，value=禅道账号 */
+      members: FilterOption[];
+      /** label=中文名，value=zt_bug.status（active/resolved/closed） */
+      statuses: FilterOption[];
+      /** 禅道缺陷链接模板，{id} 占位 */
+      bugUrlTemplate: string;
+    }
+
+    /** 缺陷列表查询参数 */
+    interface BugAssignListParams {
+      current: number;
+      pageSize: number;
+      /** 逗号分隔禅道项目 id（必填） */
+      projectIds: string;
+      /** 逗号分隔禅道账号 */
+      members?: string | null;
+      /** 逗号分隔缺陷状态 */
+      statuses?: string | null;
+      /** 逗号分隔缺陷号（与 members/statuses 互斥，后端优先） */
+      bugIds?: string | null;
+    }
+
+    /** 缺陷列表记录 */
+    interface BugAssignRecord {
+      bugId: number;
+      projectId: string;
+      bugTitle: string;
+      /** "YYYY-MM-DD" */
+      openedDate: string;
+      /** 当前指派人（禅道账号，空=未指派） */
+      currentAssignee: string;
+      /** 当前指派人姓名（realname 映射，缺失回退账号） */
+      currentAssigneeName: string;
+      /** 最后指派时间 "YYYY-MM-DD HH:mm:ss"，无指派为 null */
+      assignedDate: string | null;
+      /** zt_bug.status：active/resolved/closed */
+      status: string;
+    }
+
+    /** 批量指派提交参数（单次上限 100，已关闭缺陷会被后端拒绝） */
+    interface BugAssignSubmitParams {
+      bugIds: number[];
+      /** 指派给（禅道账号，必填） */
+      assignee: string;
+      /** 备注（选填） */
+      remark?: string;
+    }
+
+    /** 批量指派提交返回（异步：校验通过后立即返回流水号，指派在后台执行） */
+    interface BugAssignResult {
+      serialNo: string;
+      /** 返回时固定为 "0"（进行中），完成后在指派日志中变为 1/2/3 */
+      status: BugAssignLogStatus;
+      totalCount: number;
+    }
+
+    /** 指派日志查询参数（时间区域为毫秒时间戳，按天含首尾） */
+    interface BugAssignLogParams {
+      current: number;
+      pageSize: number;
+      startTime?: number | null;
+      endTime?: number | null;
+      serialNo?: string | null;
+    }
+
+    /** 指派日志记录 */
+    interface BugAssignLogRecord {
+      id: number;
+      serialNo: string;
+      /** "YYYY-MM-DD HH:mm:ss" */
+      submitTime: string;
+      status: BugAssignLogStatus;
+      totalCount: number;
+      successCount: number;
+      failCount: number;
+      assignee: string;
+      assigneeName: string;
+      remark: string;
+      /** 操作人（登录账号） */
+      createBy: string;
+    }
+
+    /** 失败明细查询参数 */
+    interface BugAssignFailParams {
+      current: number;
+      pageSize: number;
+      serialNo: string;
+    }
+
+    /** 失败明细记录 */
+    interface BugAssignFailRecord {
+      id: number;
+      serialNo: string;
+      bugId: number;
+      bugTitle: string;
+      /** 提交时的当前指派人快照 */
+      currentAssignee: string;
+      /** 计划指派人 */
+      plannedAssignee: string;
+      failReason: string;
+    }
   }
 }

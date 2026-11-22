@@ -233,6 +233,7 @@ const local: App.I18n.Schema = {
     'project-manage_project-plan': '项目主计划',
     'project-manage_bug-manage_failed-bug': '失败缺陷管理',
     'project-manage_bug-manage_bug-review': '待分析失败缺陷',
+    'project-manage_bug-manage_bug-assign': '缺陷批量指派',
     'schedule-manage': '定时任务',
     'schedule-manage_scheduler-job': '定时任务清单',
     'schedule-manage_script-manage': '脚本管理',

@@ -237,6 +237,7 @@ const local: App.I18n.Schema = {
     'project-manage_project-plan': 'Project Plan',
     'project-manage_bug-manage_failed-bug': 'Failed Bug Management',
     'project-manage_bug-manage_bug-review': 'Unanalyzed Failed Bugs',
+    'project-manage_bug-manage_bug-assign': 'Bug Batch Assignment',
     'schedule-manage': 'Scheduled Tasks',
     'schedule-manage_scheduler-job': 'Scheduler Job List',
     'schedule-manage_script-manage': 'Script Management',

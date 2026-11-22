@@ -251,6 +251,7 @@ const routeMap: RouteMap = {
   "pro-naive_table_row-edit": "/pro-naive/table/row-edit",
   "project-manage": "/project-manage",
   "project-manage_bug-manage": "/project-manage/bug-manage",
+  "project-manage_bug-manage_bug-assign": "/project-manage/bug-manage/bug-assign",
   "project-manage_bug-manage_bug-review": "/project-manage/bug-manage/bug-review",
   "project-manage_bug-manage_failed-bug": "/project-manage/bug-manage/failed-bug",
   "project-manage_project-plan": "/project-manage/project-plan",

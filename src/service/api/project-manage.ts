@@ -81,3 +81,49 @@ export function fetchGetTaskMonitorFilterOptions() {
     method: 'get'
   });
 }
+
+// ==================== 缺陷批量指派（projectManage/bugAssign） ====================
+
+/** get bug assign filter options (members/statuses/zentao bug url template; project options are frontend constants) */
+export function fetchGetBugAssignFilterOptions() {
+  return request<Api.ProjectManage.BugAssignFilterOptions>({
+    url: '/projectManage/bugAssign/getFilterOptions',
+    method: 'get'
+  });
+}
+
+/** get assignable bug list (paginated, fixed sort by openedDate asc) */
+export function fetchGetBugAssignList(params: Api.ProjectManage.BugAssignListParams) {
+  return request<Api.Common.PaginatingQueryRecord<Api.ProjectManage.BugAssignRecord>>({
+    url: '/projectManage/bugAssign/getBugList',
+    method: 'get',
+    params
+  });
+}
+
+/** batch assign bugs (via zentao api; per-bug success/fail, max 100 per submit) */
+export function fetchAssignBugs(data: Api.ProjectManage.BugAssignSubmitParams) {
+  return request<Api.ProjectManage.BugAssignResult>({
+    url: '/projectManage/bugAssign/assignBugs',
+    method: 'post',
+    data
+  });
+}
+
+/** get bug assign log list (paginated, sorted by submitTime desc) */
+export function fetchGetBugAssignLogList(params: Api.ProjectManage.BugAssignLogParams) {
+  return request<Api.Common.PaginatingQueryRecord<Api.ProjectManage.BugAssignLogRecord>>({
+    url: '/projectManage/bugAssign/getAssignLogList',
+    method: 'get',
+    params
+  });
+}
+
+/** get failed detail list of one assign log (paginated, failed rows only) */
+export function fetchGetBugAssignFailList(params: Api.ProjectManage.BugAssignFailParams) {
+  return request<Api.Common.PaginatingQueryRecord<Api.ProjectManage.BugAssignFailRecord>>({
+    url: '/projectManage/bugAssign/getAssignLogFailList',
+    method: 'get',
+    params
+  });
+}

@@ -784,6 +784,15 @@ export const generatedRoutes: GeneratedRoute[] = [
         },
         children: [
           {
+            name: 'project-manage_bug-manage_bug-assign',
+            path: '/project-manage/bug-manage/bug-assign',
+            component: 'view.project-manage_bug-manage_bug-assign',
+            meta: {
+              title: 'project-manage_bug-manage_bug-assign',
+              i18nKey: 'route.project-manage_bug-manage_bug-assign'
+            }
+          },
+          {
             name: 'project-manage_bug-manage_bug-review',
             path: '/project-manage/bug-manage/bug-review',
             component: 'view.project-manage_bug-manage_bug-review',
