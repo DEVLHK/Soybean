@@ -41,6 +41,8 @@ declare namespace Api {
     /** updater 状态组 */
     interface UpdaterInfo {
       active: boolean;
+      /** systemd 单元是否已配置（systemctl cat 成功）；未部署对应后端版本时为 undefined */
+      unitConfigured?: boolean;
       parentWritable: boolean;
       inSync?: boolean;
       minRequiredVersion?: string | null;

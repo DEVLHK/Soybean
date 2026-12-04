@@ -98,10 +98,14 @@ const updaterShaSame = computed(() => {
             </NTag>
           </NDescriptionsItem>
           <NDescriptionsItem :label="$t('page.manage.onlineUpdate.overview.updaterUnit')">
+            <!--
+              oneshot 单元 systemctl is-active 几乎恒为 inactive，
+              "已配置"须看 unitConfigured（systemctl cat 探测），active 仅表示正在执行
+            -->
             {{
-              overview?.updater.active
-                ? 'oms-updater 待命（oneshot）'
-                : $t('page.manage.onlineUpdate.overview.notConfigured')
+              overview?.updater.unitConfigured === false
+                ? $t('page.manage.onlineUpdate.overview.notConfigured')
+                : $t('page.manage.onlineUpdate.overview.standby')
             }}
           </NDescriptionsItem>
         </NDescriptions>
