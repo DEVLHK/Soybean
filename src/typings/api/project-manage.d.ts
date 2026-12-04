@@ -172,6 +172,8 @@ declare namespace Api {
       statDate?: string | null;
       /** 逗号分隔的项目 id 列表（如 "1948,1982"），不传则统计所有项目 */
       projectIds?: string | null;
+      /** today=true 且 type=completed：返回统计日实时完成任务清单（实时取禅道，非快照） */
+      today?: boolean;
     }
 
     /** 个人任务趋势查询参数（成员任务监控-任务趋势弹窗） */

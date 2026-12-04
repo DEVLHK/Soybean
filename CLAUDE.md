@@ -1,5 +1,14 @@
 # CLAUDE.md
 
+## 后端仓库只读（Soybean-backend）
+
+后端仓库路径：`/Users/ken.lin/WorkSpace/Git/GitHub/DEVLHK/Soybean-backend`
+
+- **默认只读**：除非 Ken 在会话中明确要求修改后端代码，否则不得改动后端的任何文件（model / service / DAO / router.yaml / 种子 SQL / 配置均不可写）。
+- 允许的操作（只读）：读取与检索代码、执行只读验证（离线调用 service 函数、查询数据库、`py_compile` 语法检查等）。
+- 需要后端变更时：在 Vault（`Docs/` 或 `Wiki/`）更新对应设计与契约说明，并产出**后端变更提示词**（目标文件、改动点、接口契约、验证方式，模板见 Vault `Templates/后端变更提示词.md`）交给 Ken 转给后端执行。
+- Ken 明确说"修改后端 / 改后端代码"时才解除只读，且仅限当次明确授权的范围。
+
 ## Obsidian 知识库同步（每次代码变更后必须执行）
 
 知识库（Obsidian Vault）路径：

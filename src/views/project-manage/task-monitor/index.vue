@@ -933,7 +933,9 @@ async function loadYesterdayList() {
     current: yesterdayListPagination.page,
     pageSize: yesterdayListPagination.pageSize,
     member: yesterdayListMember.value,
-    type: yesterdayListType.value
+    type: yesterdayListType.value,
+    // 今日模式：后端实时取禅道当日完成清单（非前一日快照）
+    today: yesterdayListToday.value || undefined
   });
 
   yesterdayListLoading.value = false;
