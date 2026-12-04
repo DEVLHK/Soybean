@@ -119,6 +119,10 @@ declare namespace Api {
       /** 进行中 + 未开始 */
       uncompleted: number;
       completedYesterday: number;
+      /** 今日完成任务数（统计日实时计算，缺省当天） */
+      completedTodayCount: number;
+      /** 今日完成任务清单（明细弹窗通过 getMemberYesterdayTaskList(type=completed) 拉取） */
+      completedTodayList?: Array<{ id: number; name: string }>;
       completedLast7Days: number;
       dueToday: number;
       notDue: number;
@@ -168,6 +172,37 @@ declare namespace Api {
       statDate?: string | null;
       /** 逗号分隔的项目 id 列表（如 "1948,1982"），不传则统计所有项目 */
       projectIds?: string | null;
+    }
+
+    /** 个人任务趋势查询参数（成员任务监控-任务趋势弹窗） */
+    interface MemberTaskTrendParams {
+      /** 成员账号（zentao account，精确，与快照表 member 一致） */
+      member: string;
+      /** 逗号分隔禅道项目 id，不传=所有项目 */
+      projectIds?: string | null;
+      /** 逗号分隔执行 id */
+      executionIds?: string | null;
+      /** 起始日期 "YYYY-MM-DD" */
+      startDate?: string | null;
+      /** 结束日期 "YYYY-MM-DD" */
+      endDate?: string | null;
+    }
+
+    /** 个人任务趋势单日数据点 */
+    interface MemberTaskTrendPoint {
+      /** "YYYY-MM-DD" */
+      date: string;
+      /** 任务完成数 */
+      completed: number;
+      /** 任务逾期数 */
+      overdue: number;
+      /** 任务未完成数 */
+      uncompleted: number;
+    }
+
+    /** 个人任务趋势响应（仅含有快照的日期，缺日跳过；当日不并入） */
+    interface MemberTaskTrendResponse {
+      records: MemberTaskTrendPoint[];
     }
 
     /** 下拉选项（label 与 value 同值；用 type alias 以获得隐式索引签名，兼容 naive-ui 的 CascaderOption/SelectOption） */
@@ -320,6 +355,48 @@ declare namespace Api {
       /** 计划指派人 */
       plannedAssignee: string;
       failReason: string;
+    }
+
+    // ==================== 缺陷看板（projectManage/bugDashboard） ====================
+
+    /** 缺陷看板列表查询参数 */
+    interface BugDashboardListParams {
+      /** 逗号分隔禅道项目 id（必填，与缺陷批量指派页一致） */
+      projectIds: string;
+      /** 逗号分隔禅道账号，可选 */
+      members?: string | null;
+      /** 逗号分隔缺陷状态，可选 */
+      statuses?: string | null;
+    }
+
+    /**
+     * 缺陷看板记录。
+     * 前 8 个字段与 BugAssignRecord 对齐，后半为看板额外字段（后端需从禅道补齐）。
+     */
+    interface BugDashboardRecord {
+      bugId: number;
+      projectId: string;
+      bugTitle: string;
+      /** "YYYY-MM-DD" */
+      openedDate: string;
+      currentAssignee: string;
+      currentAssigneeName: string;
+      /** "YYYY-MM-DD HH:mm:ss"，无指派为 null */
+      assignedDate: string | null;
+      /** zt_bug.status：active / resolved / inprogress / pendingfortest / closed */
+      status: string;
+      severity?: number;
+      pri?: number;
+      moduleName?: string;
+      /** "YYYY-MM-DD" */
+      resolvedDate?: string | null;
+      /** "YYYY-MM-DD" */
+      closedDate?: string | null;
+      activatedCount?: number;
+      /** "YYYY-MM-DD" */
+      activatedDate?: string | null;
+      openedByName?: string;
+      resolution?: string;
     }
   }
 }

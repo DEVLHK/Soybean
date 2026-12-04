@@ -24,6 +24,7 @@ import {
   DatasetComponent,
   GridComponent,
   LegendComponent,
+  MarkPointComponent,
   TitleComponent,
   ToolboxComponent,
   TooltipComponent,
@@ -34,6 +35,7 @@ import type {
   DatasetComponentOption,
   GridComponentOption,
   LegendComponentOption,
+  MarkPointComponentOption,
   TitleComponentOption,
   ToolboxComponentOption,
   TooltipComponentOption,
@@ -59,6 +61,7 @@ export type ECOption = echarts.ComposeOption<
   | GridComponentOption
   | ToolboxComponentOption
   | DatasetComponentOption
+  | MarkPointComponentOption
   | VisualMapComponentOption
 >;
 
@@ -70,6 +73,7 @@ echarts.use([
   DatasetComponent,
   TransformComponent,
   ToolboxComponent,
+  MarkPointComponent,
   VisualMapComponent,
   BarChart,
   LineChart,

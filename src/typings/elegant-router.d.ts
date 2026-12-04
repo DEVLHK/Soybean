@@ -106,6 +106,7 @@ declare module "@elegant-router/types" {
     "project-manage": "/project-manage";
     "project-manage_bug-manage": "/project-manage/bug-manage";
     "project-manage_bug-manage_bug-assign": "/project-manage/bug-manage/bug-assign";
+    "project-manage_bug-manage_bug-dashboard": "/project-manage/bug-manage/bug-dashboard";
     "project-manage_bug-manage_bug-review": "/project-manage/bug-manage/bug-review";
     "project-manage_bug-manage_failed-bug": "/project-manage/bug-manage/failed-bug";
     "project-manage_project-plan": "/project-manage/project-plan";
@@ -249,6 +250,7 @@ declare module "@elegant-router/types" {
     | "pro-naive_table_remote"
     | "pro-naive_table_row-edit"
     | "project-manage_bug-manage_bug-assign"
+    | "project-manage_bug-manage_bug-dashboard"
     | "project-manage_bug-manage_bug-review"
     | "project-manage_bug-manage_failed-bug"
     | "project-manage_project-plan"

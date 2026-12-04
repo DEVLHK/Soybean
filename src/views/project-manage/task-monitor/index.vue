@@ -10,6 +10,7 @@ import {
   fetchGetTaskMonitorFilterOptions
 } from '@/service/api';
 import ConfigProvider from '@/views/pro-naive/ConfigProvider.vue';
+import MemberTaskTrendModal from './modules/member-task-trend-modal.vue';
 
 defineOptions({
   name: 'ProjectManageTaskMonitor'
@@ -586,7 +587,8 @@ async function handleExportExcel(scope: ExportScope) {
       '未到期任务',
       '当前挂起任务数',
       '上日逾期任务',
-      '上日完成任务数'
+      '上日完成任务数',
+      '今天完成任务数'
     ];
     const summaryAoA: (string | number)[][] = [
       summaryHeader,
@@ -600,7 +602,8 @@ async function handleExportExcel(scope: ExportScope) {
         r.notDue,
         r.holding,
         r.dueYesterday,
-        r.completedYesterday
+        r.completedYesterday,
+        r.completedTodayCount
       ])
     ];
 
@@ -841,6 +844,47 @@ const columns = computed<DataTableColumns<Api.ProjectManage.MemberTaskSummaryRec
       ) : (
         row.completedYesterday
       )
+  },
+  {
+    key: 'completedTodayCount',
+    title: '今天完成任务数',
+    align: 'center',
+    width: 130,
+    sorter: true,
+    render: row =>
+      row.completedTodayCount > 0 ? (
+        <a
+          style="color: #1890ff; text-decoration: underline; cursor: pointer;"
+          onClick={(e: MouseEvent) => {
+            e.stopPropagation();
+            openYesterdayList(row, 'completed', true);
+          }}
+        >
+          {row.completedTodayCount}
+        </a>
+      ) : (
+        row.completedTodayCount
+      )
+  },
+  {
+    key: 'trend',
+    title: '操作',
+    align: 'center',
+    fixed: 'right',
+    width: 110,
+    render: row => (
+      <NButton
+        size="small"
+        ghost
+        type="primary"
+        onClick={(e: MouseEvent) => {
+          e.stopPropagation();
+          openTaskTrend(row);
+        }}
+      >
+        任务趋势
+      </NButton>
+    )
   }
 ]);
 
@@ -856,6 +900,8 @@ type YesterdayListType = 'overdue' | 'completed';
 
 const yesterdayListVisible = ref(false);
 const yesterdayListType = ref<YesterdayListType>('overdue');
+/** 今天模式：从"今天完成任务数"列进入（后端 type=completed 本身即统计日实时完成清单） */
+const yesterdayListToday = ref(false);
 /** query key: account; label: realname for the title */
 const yesterdayListMember = ref('');
 const yesterdayListMemberLabel = ref('');
@@ -898,13 +944,30 @@ async function loadYesterdayList() {
   }
 }
 
-function openYesterdayList(row: Api.ProjectManage.MemberTaskSummaryRecord, type: YesterdayListType) {
+function openYesterdayList(row: Api.ProjectManage.MemberTaskSummaryRecord, type: YesterdayListType, today = false) {
   yesterdayListType.value = type;
+  yesterdayListToday.value = today;
   yesterdayListMember.value = accountOfRow(row);
   yesterdayListMemberLabel.value = row.member;
   yesterdayListVisible.value = true;
   yesterdayListPagination.page = 1;
   loadYesterdayList();
+}
+
+/** ---------- member task trend modal ---------- */
+const taskTrendVisible = ref(false);
+/** 成员账号（查询参数，后端快照表 member 按账号匹配） */
+const taskTrendMember = ref('');
+/** 成员姓名（仅弹窗标题展示） */
+const taskTrendMemberLabel = ref('');
+/** 打开弹窗时从汇总搜索条件带入的项目/执行选中值 */
+const taskTrendInitialPe = ref<string[]>([]);
+
+function openTaskTrend(row: Api.ProjectManage.MemberTaskSummaryRecord) {
+  taskTrendMember.value = accountOfRow(row);
+  taskTrendMemberLabel.value = row.member;
+  taskTrendInitialPe.value = [...(toRaw(appliedFilters.value.projectExecutions) ?? [])];
+  taskTrendVisible.value = true;
 }
 
 /** summary row props: cursor + click to open drawer */
@@ -1088,6 +1151,7 @@ onMounted(() => {
           :pagination="summaryPagination"
           :row-key="(row: Api.ProjectManage.MemberTaskSummaryRecord) => row.member"
           :row-props="summaryRowProps"
+          :scroll-x="1330"
           @update:sorter="handleSummarySorter"
         />
         <NDataTable
@@ -1122,6 +1186,7 @@ onMounted(() => {
           <NDescriptionsItem label="未到期任务">{{ activeSummaryRow.notDue }}</NDescriptionsItem>
           <NDescriptionsItem label="上日逾期任务">{{ activeSummaryRow.dueYesterday }}</NDescriptionsItem>
           <NDescriptionsItem label="上日完成任务数">{{ activeSummaryRow.completedYesterday }}</NDescriptionsItem>
+          <NDescriptionsItem label="今天完成任务数">{{ activeSummaryRow.completedTodayCount }}</NDescriptionsItem>
         </NDescriptions>
         <div class="flex-y-center justify-between flex-none">
           <NRadioGroup :value="memberDetailDueRange" size="small" @update:value="handleMemberDetailDueRange">
@@ -1159,7 +1224,7 @@ onMounted(() => {
     <NModal
       v-model:show="yesterdayListVisible"
       preset="card"
-      :title="`上日${yesterdayListType === 'overdue' ? '逾期' : '完成'}任务清单 - ${yesterdayListMemberLabel}`"
+      :title="`${yesterdayListToday ? '今日' : '上日'}${yesterdayListType === 'overdue' ? '逾期' : '完成'}任务清单 - ${yesterdayListMemberLabel}`"
       class="w-1350px"
     >
       <NDataTable
@@ -1173,6 +1238,14 @@ onMounted(() => {
         :row-key="(row: Api.ProjectManage.MemberTaskDetailRecord) => row.id"
       />
     </NModal>
+    <!-- member task trend modal -->
+    <MemberTaskTrendModal
+      v-model:show="taskTrendVisible"
+      :member="taskTrendMember"
+      :member-label="taskTrendMemberLabel"
+      :project-execution-options="projectExecutionOptions"
+      :initial-project-executions="taskTrendInitialPe"
+    />
   </ConfigProvider>
 </template>
 

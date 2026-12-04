@@ -10,6 +10,8 @@ declare namespace Env {
   /** Interface for import.meta */
   // eslint-disable-next-line @typescript-eslint/no-shadow
   interface ImportMeta extends ImportMetaEnv {
+    /** 缺陷看板是否使用本地示例数据（Y/未配置=mock；N=请求本系统后端） */
+    readonly VITE_BUG_DASHBOARD_USE_MOCK?: CommonType.YesOrNo;
     /** The base url of the application */
     readonly VITE_BASE_URL: string;
     /** The title of the application */

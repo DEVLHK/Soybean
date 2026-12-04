@@ -793,6 +793,18 @@ export const generatedRoutes: GeneratedRoute[] = [
             }
           },
           {
+            name: 'project-manage_bug-manage_bug-dashboard',
+            path: '/project-manage/bug-manage/bug-dashboard',
+            component: 'view.project-manage_bug-manage_bug-dashboard',
+            meta: {
+              title: 'project-manage_bug-manage_bug-dashboard',
+              i18nKey: 'route.project-manage_bug-manage_bug-dashboard',
+              icon: 'mdi:view-dashboard-outline',
+              order: 4,
+              keepAlive: true
+            }
+          },
+          {
             name: 'project-manage_bug-manage_bug-review',
             path: '/project-manage/bug-manage/bug-review',
             component: 'view.project-manage_bug-manage_bug-review',
