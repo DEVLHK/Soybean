@@ -285,6 +285,7 @@ const local: App.I18n.Schema = {
     'manage_user-detail': '用户详情',
     manage_role: '角色管理',
     manage_menu: '菜单管理',
+    'manage_online-update': '系统在线升级',
     'multi-menu': '多级菜单',
     'multi-menu_first': '菜单一',
     'multi-menu_first_child': '菜单一子菜单',
@@ -851,6 +852,293 @@ const local: App.I18n.Schema = {
       }
     },
     manage: {
+      onlineUpdate: {
+        title: '系统在线升级',
+        overview: {
+          title: '状态总览',
+          frontTarget: '前端目标',
+          distKind: 'dist 类型（已确认）',
+          frontVersion: '当前前端版本',
+          staticService: '静态服务',
+          backDir: '后端目录',
+          backCommit: '当前 commit',
+          omsService: 'oms 服务',
+          updaterUnit: 'updater 单元',
+          updaterDeployed: '已部署 updater',
+          updaterRepo: '仓库中 updater',
+          updaterSha: 'sha256',
+          updaterMin: '最低要求',
+          running: '运行中（pm2 / serve :4000）',
+          restarting: '重启中',
+          notRunning: '未运行',
+          notConfigured: '未配置',
+          standby: '待命（oneshot）',
+          noCopy: '尚无运行副本，执行时将从当前仓库引导'
+        },
+        mutex: {
+          idleTitle: '互斥锁空闲',
+          idleBody: '前端发布与后端更新共用一把全局锁；任何一方运行时，另一方的按钮会被禁用。',
+          busyTitle: '互斥锁已被占用',
+          busyBody: '{operator} 正在执行「{type}」，开始于 {startedAt}。另一类更新按钮已禁用，避免两边同时动文件。',
+          typeFrontend: '前端发布',
+          typeBackend: '后端更新'
+        },
+        layoutError: '启动/布局校验失败：{msg}。写操作已禁用；oms 本身仍可运行',
+        front: {
+          title: '前端更新（上传文件，目标 /app/hbs/oms/dist）',
+          scenarioA:
+            '已确认为场景 A：/app/hbs/oms/dist 是软链接，指向 /home/dev/oms/dist，与 Soybean-backend 并列。发布 = 解压到 dist_releases 下的新版本目录 → 校验 → ln -s 临时链接 + os.replace 原子切换；旧目标不动作为上一版，回滚 = 把链接切回去。',
+          notesTitle: '两个必须遵守的注意点',
+          notesBody:
+            'hbs 必须对 /app/hbs/oms 有写权限，否则无法创建 dist_releases 或替换软链接。切换后，Mac 上原有手工 rsync 到 /home/dev/oms/dist 的流程不再是线上入口，须统一走本页面发布；旧目标目录属 root，不要在其中写入。',
+          sourceFolder: '选择文件夹 / 多文件（自动压缩）',
+          sourceZip: '选择 zip（不重复压缩）',
+          dropHint: '将 zip 或文件夹拖到此处，或点击选择。已是 zip 将直接校验上传；文件夹会在浏览器内压缩后再上传。',
+          ignoreMap: '忽略 *.map（减小体积；若发布需要 sourcemap 则关闭）',
+          rejectReserved:
+            '上传包不能包含 Soybean-backend、tempFile、uploadFile、updater、dist_releases（这些是服务器上与 dist 并列的目录）。',
+          processing: '处理中…',
+          compress: '浏览器端压缩',
+          compressProgress: 'fflate 流式压缩（Web Worker）：{done} / {total} 个文件',
+          compressDone: '{count} 个文件：{raw} → {zip}，节省 {pct}%（压缩比 {ratio}×）',
+          compressSkip: '已是 zip，跳过压缩，直接计算 sha256',
+          sha256: 'sha256',
+          hashing: '校验中…（HTTP 环境使用 @noble/hashes 增量计算）',
+          hashDone: '校验完成：{hash}',
+          hashWait: '等待压缩完成',
+          upload: '分片上传',
+          chunkOk: '分片 {done} / {total} 已确认（2MB，并发 3）',
+          chunkRetry: '分片 {index} 失败，自动重试 {retried}/3 后成功',
+          uploadDone: '上传完成，后端预检通过',
+          uploadWait: '等待',
+          uploadPaused: '上传失败已暂停；重新选择同一文件可从已传分片续传',
+          speed: '速度 {speed}，剩余约 {eta}',
+          retryCount: '已重试 {count} 次',
+          resume: '继续',
+          precheckColItem: '后端预检项',
+          precheckColResult: '结果',
+          precheckColNote: '说明',
+          precheckMagic: 'zip 魔数与大小',
+          precheckSha: 'sha256 一致',
+          precheckIndex: '含 index.html 且资源引用完整',
+          precheckReserved: '不含保留名',
+          precheckDisk: '磁盘空间',
+          precheckLayout: 'dist 布局校验（启动时）',
+          publish: '发布到 /app/hbs/oms/dist…',
+          publishing: '发布中…',
+          reselect: '重新选择文件',
+          progressTitle: '发布进度',
+          statusLabel: '状态',
+          okTitle: '发布成功',
+          okBody:
+            '新版本已生效，请强制刷新页面；工程已有的新版本检测会同时提示其他在线用户。若接口提示静态服务未跟随软链接，另显示需要人工 pm2 restart（后端不执行）。',
+          rollbackTitle: '已自动切回旧版本',
+          rollbackBody: '验证没有通过，线上仍是上一版；错误码 E6206。',
+          failTitle: '发布失败'
+        },
+        frontPrecheck: {
+          magic: 'zip 魔数与大小',
+          sha: 'sha256 一致',
+          index: '含 index.html 且资源引用完整',
+          reserved: '不含保留名',
+          disk: '磁盘空间',
+          layout: 'dist 布局校验（启动时）'
+        },
+        back: {
+          title: '后端更新（固定五条命令，原目录，需重启）',
+          colIndex: '序',
+          colKind: '类别',
+          colCmd: '命令',
+          fixedLead: '固定步骤与建议步骤',
+          fixedBody:
+            '上面五条是固定命令，按序执行、遇错即停。步骤条里标注「建议」的是围绕它们的保护动作（记录 commit、备份配置、探测、回滚、同步 updater），不属于这五条。同步 updater 不是开关：只在成功且探测通过之后执行；失败或回滚时跳过。',
+          optFetchFirst: '先执行 git fetch origin（建议开启；默认关）',
+          optKeepLocalConfig: '保留服务器本地配置，reset 后恢复（建议）',
+          optAutoRollback: '失败时自动回滚（建议）',
+          optFetchHint:
+            '不开 fetch 时，② 重置到的是服务器上旧的本地 origin/main 引用，之后才由 ③ 追到最新；开启后先 fetch 再 reset，中间状态更干净。',
+          recheck: '重新预检',
+          precheckColItem: '预检项',
+          precheckColResult: '结果',
+          precheckColNote: '说明',
+          precheckRepo: '后端目录是 git 仓库，路径正确',
+          precheckCopy: 'updater 运行副本',
+          precheckUnit: 'systemd 单元 / sudoers',
+          precheckVersion: 'updater 版本',
+          precheckRepoScript: '仓库中存在 tools/online_updater/online_updater.py',
+          precheckParentWritable: 'hbs 对 /app/hbs/oms 可写',
+          precheckCreds: 'git 凭据可非交互使用',
+          precheckPip: 'python3 -m pip 可用',
+          precheckDirty: '被修改的已跟踪文件',
+          precheckAhead: '本地领先 origin/main 的提交',
+          precheckDiskLock: '磁盘空间 / 其他更新任务',
+          rootCmdsHint:
+            '若 systemd 单元或 sudoers 缺失，预检失败并给出上面可一键复制的命令（需 root；运行副本不必手工复制）。',
+          copyCmds: '复制',
+          copied: '已复制',
+          errE6108:
+            '仓库中尚无 tools/online_updater/online_updater.py。请先用现有方式把包含本页面和 updater 的后端代码部署到服务器并重启 oms，再使用本页面。不要在页面里凭空生成脚本。',
+          run: '执行更新…',
+          running: '更新中…',
+          progressTitle: '更新进度',
+          okTitle: '更新成功',
+          okBody: '进程存活、端口监听、/docs 连续 3 次通过，磁盘 HEAD 与预期一致。',
+          okBoot: '已从当前仓库引导部署运行副本。',
+          syncOk: 'updater 已从 {from} 同步到 {to}，下次 oms-updater 启动生效。',
+          syncSkip: 'updater 本已一致，跳过同步。',
+          syncFail: 'updater 同步失败（E6105），但后端更新本身已成功；已部署文件保持上一版。',
+          rbTitle: '更新失败，已自动回滚',
+          rbBeforeRestart: '失败发生在 ⑤ 之前，旧进程一直在运行，没有重启。依赖可能处于半更新状态。',
+          rbAfterRestart: '已回到更新前的 commit 并重启，旧版本探测通过。',
+          noSync: '未同步 updater，已部署版本保持为上一版 {version}。',
+          failTitle: '更新失败，未开启自动回滚',
+          failBody: '工作区已被 reset / pull 改动，请按手工应急命令处理。',
+          rbFailTitle: '回滚也失败，需要人工介入',
+          rbFailBody: '请复制下面的手工应急命令，SSH 到服务器以 hbs 用户执行。',
+          stalledTitle: 'updater 心跳丢失',
+          stalledBody: '请联系管理员，并使用同样的手工应急命令。'
+        },
+        status: {
+          pass: '通过',
+          warn: '警告',
+          fail: '失败',
+          missing: '缺失'
+        },
+        confirm: {
+          title: '二次确认',
+          password: '当前登录密码',
+          cancel: '取消',
+          frontBody:
+            '将把上传的新版本解压到 /app/hbs/oms/dist_releases 后，原子切换 /app/hbs/oms/dist 软链接；旧目标 /home/dev/oms/dist 不动、不会向其写入，不会重启任何服务，也不会触及 Soybean-backend。请输入当前登录密码，由后端校验。',
+          frontOk: '确认并发布',
+          backBody:
+            '将按序执行上面五条命令，服务会重启，页面会短暂断开并自动恢复；当前 commit 为 {headSha}。请输入当前登录密码，由后端校验。',
+          backOk: '确认并执行',
+          rollbackFrontBody:
+            '将把 /app/hbs/oms/dist 软链接切换到 {path}。不会重启服务，不会向 /home/dev/oms/dist 写入。若目标是原始链接目录，仅切回、不写入（属 root）。请输入当前登录密码，由后端校验。',
+          rollbackOk: '确认回滚',
+          rollbackBackBody:
+            '将把后端回滚到更新前的 commit {oldSha}：git reset --hard 该 commit，按旧 requirements 重装依赖，并重启 oms，页面会短暂断开。请输入当前登录密码，由后端校验。'
+        },
+        history: {
+          title: '版本历史与回滚',
+          tabFront: '前端',
+          tabBack: '后端',
+          colVersion: '版本',
+          colLocation: '位置/说明',
+          colTime: '时间',
+          colOperator: '操作人',
+          colResult: '结果',
+          colCurrent: '当前',
+          colCommit: 'commit',
+          colSubject: '说明',
+          currentMark: '● 当前',
+          viewLog: '查看日志',
+          rollbackFrontRow: '回滚到此版本',
+          rollbackFrontPrev: '回滚前端到上一个版本',
+          rollbackBack: '回滚到更新前',
+          hint: '前端回滚列表来自 dist_releases 中的版本以及作为初始备份的 /home/dev/oms/dist（标注「原始链接目标，属 root，只切回、不写入」），把软链接切回去即可，不需要重启；后端回滚是 git reset --hard 旧 commit → 重装依赖 → 重启 → 探测，只允许选择任务记录里存在的 commit。',
+          originalTarget: '原始链接目标，属 root，只切回、不写入'
+        },
+        audit: {
+          title: '操作审计',
+          colTime: '时间',
+          colAction: '操作',
+          colTarget: '对象',
+          colResult: '结果',
+          colOperator: '操作人',
+          colIp: 'IP',
+          actionFrontendPublish: '前端发布',
+          actionFrontendRollback: '前端回滚',
+          actionBackendRun: '后端更新',
+          actionBackendRollback: '后端回滚',
+          actionBootstrap: '首次引导部署 updater',
+          actionSync: '同步 updater',
+          hint: '审计记录操作人、IP、动作（含首次引导部署 updater、同步 updater）、参数摘要（只含布尔选项、sha256 与 updater 版本）和结果；密码与令牌永不入库、不入日志。'
+        },
+        manual: {
+          title: '手工应急命令'
+        },
+        risk: {
+          title: '目录关系与风险',
+          colScene: '场景',
+          colAsIs: '现状',
+          colHow: '发布方式'
+        },
+        phase: {
+          idle: 'IDLE',
+          queued: 'QUEUED',
+          running: 'RUNNING',
+          restarting: 'RESTARTING',
+          probing: 'PROBING',
+          success: 'SUCCESS',
+          rollingBack: 'ROLLING_BACK',
+          rolledBack: 'ROLLED_BACK',
+          rollbackFailed: 'ROLLBACK_FAILED',
+          failed: 'FAILED',
+          stalled: 'STALLED'
+        },
+        step: {
+          wait: '等待',
+          process: '执行中',
+          finish: '完成',
+          error: '失败',
+          skip: '未执行'
+        },
+        tag: {
+          fixed: '固定',
+          suggested: '建议',
+          rollback: '回滚'
+        },
+        poll: {
+          restarting: '服务重启中，正在等待恢复…',
+          timeout: '等待服务恢复超时，请稍后刷新；若仍失败请使用手工应急命令'
+        },
+        log: {
+          copy: '复制',
+          download: '下载',
+          filter: '日志关键字过滤',
+          truncated: '仅显示最近 5000 行'
+        },
+        footer: {
+          httpsHint: '建议通过 HTTPS 访问'
+        },
+        empty: {
+          noAuth: '无权限查看系统在线升级',
+          noHistory: '暂无版本记录',
+          noAudit: '暂无审计记录',
+          noRollback: '没有可回滚的上一版本',
+          loadFail: '加载失败',
+          retry: '重试'
+        },
+        error: {
+          E6001: '无权限',
+          E6002: '二次确认失败，请检查当前登录密码',
+          E6003: '参数非法',
+          E6101: '已有更新任务正在运行，请等待结束后再试',
+          E6102: 'updater 未运行或触发失败',
+          E6103: '已部署 updater 版本低于最低要求，已禁用执行更新',
+          E6104: '新版 updater 需要尚未落地的 systemd 或 sudoers 变更，请先按提示完成后再更新',
+          E6105: 'updater 同步失败，但后端更新本身已成功；已部署文件保持上一版。可按手工应急命令从 .bak 恢复',
+          E6106: '未配置 oms-updater.service，请用 root 执行创建单元与 daemon-reload 命令',
+          E6107: 'sudoers 未放行 /bin/systemctl start --no-block oms-updater，请用 root 按提示追加并校验',
+          E6108:
+            '仓库中尚无 tools/online_updater/online_updater.py。请先用现有方式部署包含本页面和 updater 的后端代码并重启 oms，再使用本页面',
+          E6109: '首次引导部署 updater 失败（权限、语法、标准库或写入），未触发更新',
+          E6201:
+            '启动/布局校验失败：dist 不是软链接，或后端目录不在并列位置，或 /app/hbs/oms 不可写。写操作已禁用；oms 本身仍可运行',
+          E6202: 'zip 校验失败（魔数、大小或 sha256 不一致）',
+          E6203: 'zip 含非法条目（路径穿越、符号链接、超限或保留名）',
+          E6204: '缺少 index.html 或资源引用不完整',
+          E6205: '磁盘空间不足（需 ≥ 解压后大小 ×2 + 1 GB）',
+          E6206: '发布后验证失败，已自动切回旧版本',
+          E6301: '命令步骤失败',
+          E6302: '步骤超时',
+          E6303: '重启后探测失败',
+          E6401: '更新失败，已自动回滚',
+          E6402: '回滚失败，需要人工介入'
+        }
+      },
       common: {
         status: {
           enable: '启用',

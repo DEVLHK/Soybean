@@ -339,6 +339,15 @@ export const generatedRoutes: GeneratedRoute[] = [
         }
       },
       {
+        name: 'manage_online-update',
+        path: '/manage/online-update',
+        component: 'view.manage_online-update',
+        meta: {
+          title: 'manage_online-update',
+          i18nKey: 'route.manage_online-update'
+        }
+      },
+      {
         name: 'manage_role',
         path: '/manage/role',
         component: 'view.manage_role',

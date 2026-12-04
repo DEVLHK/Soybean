@@ -289,6 +289,7 @@ const local: App.I18n.Schema = {
     'manage_user-detail': 'User Detail',
     manage_role: 'Role Manage',
     manage_menu: 'Menu Manage',
+    'manage_online-update': 'System Online Update',
     'multi-menu': 'Multi Menu',
     'multi-menu_first': 'Menu One',
     'multi-menu_first_child': 'Menu One Child',
@@ -857,6 +858,303 @@ const local: App.I18n.Schema = {
       }
     },
     manage: {
+      onlineUpdate: {
+        title: 'System Online Update',
+        overview: {
+          title: 'Overview',
+          frontTarget: 'Frontend Target',
+          distKind: 'dist Type (Confirmed)',
+          frontVersion: 'Current Frontend Version',
+          staticService: 'Static Service',
+          backDir: 'Backend Directory',
+          backCommit: 'Current Commit',
+          omsService: 'oms Service',
+          updaterUnit: 'updater Unit',
+          updaterDeployed: 'Deployed updater',
+          updaterRepo: 'Repo updater',
+          updaterSha: 'sha256',
+          updaterMin: 'Minimum Required',
+          running: 'Running (pm2 / serve :4000)',
+          restarting: 'Restarting',
+          notRunning: 'Not Running',
+          notConfigured: 'Not Configured',
+          standby: 'Standby (oneshot)',
+          noCopy: 'No runtime copy yet; it will be bootstrapped from the current repo on first run'
+        },
+        mutex: {
+          idleTitle: 'Mutex Idle',
+          idleBody:
+            "Frontend publish and backend update share one global lock; while either is running, the other side's buttons are disabled.",
+          busyTitle: 'Mutex Occupied',
+          busyBody:
+            '{operator} is running "{type}", started at {startedAt}. The other side\'s buttons are disabled to avoid concurrent file changes.',
+          typeFrontend: 'Frontend Publish',
+          typeBackend: 'Backend Update'
+        },
+        layoutError: 'Startup/layout check failed: {msg}. Write operations are disabled; oms itself is still running',
+        front: {
+          title: 'Frontend Update (Upload files, target /app/hbs/oms/dist)',
+          scenarioA:
+            'Confirmed as scenario A: /app/hbs/oms/dist is a symlink pointing to /home/dev/oms/dist, side by side with Soybean-backend. Publish = extract to a new dist_releases directory → verify → ln -s temp link + os.replace atomic switch; old target stays as the previous version, rollback = switch the link back.',
+          notesTitle: 'Two rules you must follow',
+          notesBody:
+            'hbs must have write access to /app/hbs/oms, otherwise dist_releases cannot be created or the symlink replaced. After switching, the old manual rsync-to-/home/dev/oms/dist flow from the Mac is no longer the live entry; always publish from this page. The old target directory belongs to root, never write into it.',
+          sourceFolder: 'Select folder / multiple files (auto-compress)',
+          sourceZip: 'Select zip (no re-compression)',
+          dropHint:
+            'Drop a zip or folder here, or click to select. A zip is verified and uploaded directly; folders are compressed in the browser before upload.',
+          ignoreMap: 'Ignore *.map (smaller; turn off if the release needs sourcemaps)',
+          rejectReserved:
+            'The upload package must not contain Soybean-backend, tempFile, uploadFile, updater or dist_releases (directories that sit next to dist on the server).',
+          processing: 'Processing…',
+          compress: 'Browser-side compression',
+          compressProgress: 'fflate streaming compression (Web Worker): {done} / {total} files',
+          compressDone: '{count} files: {raw} → {zip}, saved {pct}% (ratio {ratio}×)',
+          compressSkip: 'Already a zip; skipping compression, computing sha256 directly',
+          sha256: 'sha256',
+          hashing: 'Hashing… (@noble/hashes incremental fallback on HTTP)',
+          hashDone: 'Hash complete: {hash}',
+          hashWait: 'Waiting for compression',
+          upload: 'Chunked upload',
+          chunkOk: 'Chunk {done} / {total} confirmed (2MB, concurrency 3)',
+          chunkRetry: 'Chunk {index} failed, retried {retried}/3 then succeeded',
+          uploadDone: 'Upload complete, backend precheck passed',
+          uploadWait: 'Waiting',
+          uploadPaused: 'Upload paused after failure; re-selecting the same file resumes from confirmed chunks',
+          speed: 'Speed {speed}, ~{eta} remaining',
+          retryCount: 'Retried {count} times',
+          resume: 'Resume',
+          precheckColItem: 'Backend Precheck Item',
+          precheckColResult: 'Result',
+          precheckColNote: 'Note',
+          precheckMagic: 'zip magic & size',
+          precheckSha: 'sha256 match',
+          precheckIndex: 'index.html present, asset refs complete',
+          precheckReserved: 'No reserved names',
+          precheckDisk: 'Disk space',
+          precheckLayout: 'dist layout check (startup)',
+          publish: 'Publish to /app/hbs/oms/dist…',
+          publishing: 'Publishing…',
+          reselect: 'Select files again',
+          progressTitle: 'Publish progress',
+          statusLabel: 'Status',
+          okTitle: 'Published',
+          okBody:
+            'New version is live. Please hard-refresh the page; the built-in update detector will also notify other online users. If the API says the static service did not follow the symlink, an extra manual pm2 restart (not done by backend) is shown.',
+          rollbackTitle: 'Automatically switched back to the previous version',
+          rollbackBody: 'Verification failed, the live site is still the previous version; error code E6206.',
+          failTitle: 'Publish failed'
+        },
+        frontPrecheck: {
+          magic: 'zip magic & size',
+          sha: 'sha256 match',
+          index: 'index.html present, asset refs complete',
+          reserved: 'No reserved names',
+          disk: 'Disk space',
+          layout: 'dist layout check (startup)'
+        },
+        back: {
+          title: 'Backend Update (5 fixed commands, same directory, restart required)',
+          colIndex: '#',
+          colKind: 'Kind',
+          colCmd: 'Command',
+          fixedLead: 'Fixed steps and suggested steps',
+          fixedBody:
+            'The five commands above are fixed and run in order, stopping on the first error. Steps tagged "suggested" in the progress view are protective actions around them (record commit, back up config, probe, rollback, sync updater) and are not part of the five. Syncing the updater is not a switch: it only runs after success and a passed probe; on failure or rollback it is skipped.',
+          optFetchFirst: 'Run git fetch origin first (recommended; default off)',
+          optKeepLocalConfig: 'Keep server-local config, restore after reset (recommended)',
+          optAutoRollback: 'Auto rollback on failure (recommended)',
+          optFetchHint:
+            'Without fetch, step ② resets to the stale local origin/main ref and ③ then catches up; with fetch on, it fetches first and then resets, giving a cleaner intermediate state.',
+          recheck: 'Re-run precheck',
+          precheckColItem: 'Precheck Item',
+          precheckColResult: 'Result',
+          precheckColNote: 'Note',
+          precheckRepo: 'Backend directory is a git repo with the correct path',
+          precheckCopy: 'updater runtime copy',
+          precheckUnit: 'systemd unit / sudoers',
+          precheckVersion: 'updater version',
+          precheckRepoScript: 'Repo contains tools/online_updater/online_updater.py',
+          precheckParentWritable: 'hbs can write to /app/hbs/oms',
+          precheckCreds: 'git credentials usable non-interactively',
+          precheckPip: 'python3 -m pip available',
+          precheckDirty: 'Modified tracked files',
+          precheckAhead: 'Commits ahead of origin/main',
+          precheckDiskLock: 'Disk space / other update tasks',
+          rootCmdsHint:
+            'If the systemd unit or sudoers is missing, the precheck fails and shows the copy-and-paste commands above (root required; the runtime copy does not need to be copied manually).',
+          copyCmds: 'Copy',
+          copied: 'Copied',
+          errE6108:
+            'tools/online_updater/online_updater.py is not in the repo yet. First deploy the backend code containing this page and the updater with the existing process and restart oms, then use this page. Do not fabricate the script in the page.',
+          run: 'Run update…',
+          running: 'Updating…',
+          progressTitle: 'Update progress',
+          okTitle: 'Update succeeded',
+          okBody:
+            'Process alive, port listening, /docs passed 3 times in a row, disk HEAD matches the expected commit.',
+          okBoot: 'Runtime updater copy bootstrapped from the current repo.',
+          syncOk: 'updater synced from {from} to {to}; takes effect on the next oms-updater start.',
+          syncSkip: 'updater already identical, sync skipped.',
+          syncFail:
+            'updater sync failed (E6105), but the backend update itself succeeded; the deployed file stays at the previous version.',
+          rbTitle: 'Update failed, automatically rolled back',
+          rbBeforeRestart:
+            'The failure happened before step ⑤; the old process kept running and was not restarted. Dependencies may be half-updated.',
+          rbAfterRestart: 'Rolled back to the pre-update commit and restarted; the old-version probe passed.',
+          noSync: 'updater not synced, the deployed copy stays at the previous version {version}.',
+          failTitle: 'Update failed, auto-rollback not enabled',
+          failBody: 'The worktree has been modified by reset / pull; please follow the manual emergency commands.',
+          rbFailTitle: 'Rollback also failed, manual intervention required',
+          rbFailBody: 'Copy the manual emergency commands below and run them on the server as user hbs.',
+          stalledTitle: 'updater heartbeat lost',
+          stalledBody: 'Please contact the administrator and use the same manual emergency commands.'
+        },
+        status: {
+          pass: 'Pass',
+          warn: 'Warn',
+          fail: 'Fail',
+          missing: 'Missing'
+        },
+        confirm: {
+          title: 'Confirmation',
+          password: 'Current login password',
+          cancel: 'Cancel',
+          frontBody:
+            'The uploaded new version will be extracted to /app/hbs/oms/dist_releases, then the /app/hbs/oms/dist symlink is atomically switched; the old target /home/dev/oms/dist is untouched and never written to, no service is restarted, and Soybean-backend is not touched. Enter your current login password for backend verification.',
+          frontOk: 'Confirm & publish',
+          backBody:
+            'The five commands above will run in order; the service will restart and the page will briefly disconnect then auto-recover; current commit is {headSha}. Enter your current login password for backend verification.',
+          backOk: 'Confirm & run',
+          rollbackFrontBody:
+            'The /app/hbs/oms/dist symlink will be switched to {path}. No service restart, nothing written into /home/dev/oms/dist. If the target is the original link directory, it is only switched back, never written to. Enter your current login password for backend verification.',
+          rollbackOk: 'Confirm rollback',
+          rollbackBackBody:
+            'The backend will be rolled back to the pre-update commit {oldSha}: git reset --hard that commit, dependencies reinstalled per the old requirements, and oms restarted; the page will briefly disconnect. Enter your current login password for backend verification.'
+        },
+        history: {
+          title: 'Version History & Rollback',
+          tabFront: 'Frontend',
+          tabBack: 'Backend',
+          colVersion: 'Version',
+          colLocation: 'Location / Note',
+          colTime: 'Time',
+          colOperator: 'Operator',
+          colResult: 'Result',
+          colCurrent: 'Current',
+          colCommit: 'commit',
+          colSubject: 'Subject',
+          currentMark: '● Current',
+          viewLog: 'View log',
+          rollbackFrontRow: 'Roll back to this version',
+          rollbackFrontPrev: 'Roll frontend back to previous version',
+          rollbackBack: 'Roll back to pre-update',
+          hint: 'The frontend rollback list contains versions kept in dist_releases plus the initial backup /home/dev/oms/dist (tagged "original link target, owned by root, switch back only, never written to"); switching the symlink back requires no restart. The backend rollback is git reset --hard to the old commit → reinstall dependencies → restart → probe, and only commits present in the task records can be selected.',
+          originalTarget: 'Original link target, owned by root, switch back only, never written to'
+        },
+        audit: {
+          title: 'Audit Log',
+          colTime: 'Time',
+          colAction: 'Action',
+          colTarget: 'Target',
+          colResult: 'Result',
+          colOperator: 'Operator',
+          colIp: 'IP',
+          actionFrontendPublish: 'Frontend publish',
+          actionFrontendRollback: 'Frontend rollback',
+          actionBackendRun: 'Backend update',
+          actionBackendRollback: 'Backend rollback',
+          actionBootstrap: 'Bootstrap updater',
+          actionSync: 'Sync updater',
+          hint: 'The audit records operator, IP, actions (including updater bootstrap and sync), parameter summaries (boolean options, sha256 and updater versions only) and results; passwords and tokens never enter the database or logs.'
+        },
+        manual: {
+          title: 'Manual Emergency Commands'
+        },
+        risk: {
+          title: 'Directory Layout & Risks',
+          colScene: 'Scenario',
+          colAsIs: 'Current',
+          colHow: 'Publish method'
+        },
+        phase: {
+          idle: 'IDLE',
+          queued: 'QUEUED',
+          running: 'RUNNING',
+          restarting: 'RESTARTING',
+          probing: 'PROBING',
+          success: 'SUCCESS',
+          rollingBack: 'ROLLING_BACK',
+          rolledBack: 'ROLLED_BACK',
+          rollbackFailed: 'ROLLBACK_FAILED',
+          failed: 'FAILED',
+          stalled: 'STALLED'
+        },
+        step: {
+          wait: 'Waiting',
+          process: 'Running',
+          finish: 'Done',
+          error: 'Failed',
+          skip: 'Skipped'
+        },
+        tag: {
+          fixed: 'Fixed',
+          suggested: 'Suggested',
+          rollback: 'Rollback'
+        },
+        poll: {
+          restarting: 'Service restarting, waiting for recovery…',
+          timeout:
+            'Timed out waiting for the service to recover; please refresh later, or use the manual emergency commands'
+        },
+        log: {
+          copy: 'Copy',
+          download: 'Download',
+          filter: 'Filter log by keyword',
+          truncated: 'Only the most recent 5000 lines are shown'
+        },
+        footer: {
+          httpsHint: 'HTTPS access recommended'
+        },
+        empty: {
+          noAuth: 'No permission to view System Online Update',
+          noHistory: 'No version records yet',
+          noAudit: 'No audit records yet',
+          noRollback: 'No previous version to roll back to',
+          loadFail: 'Load failed',
+          retry: 'Retry'
+        },
+        error: {
+          E6001: 'No permission',
+          E6002: 'Confirmation failed; please check your current login password',
+          E6003: 'Invalid parameters',
+          E6101: 'Another update task is running; wait for it to finish and try again',
+          E6102: 'updater not running or failed to trigger',
+          E6103: 'The deployed updater version is below the minimum required; running updates is disabled',
+          E6104:
+            'The new updater needs systemd or sudoers changes that are not in place yet; complete them per the instructions before updating',
+          E6105:
+            'updater sync failed, but the backend update itself succeeded; the deployed file stays at the previous version. You can restore from .bak with the manual emergency commands',
+          E6106: 'oms-updater.service is not configured; run the unit creation and daemon-reload commands as root',
+          E6107:
+            'sudoers does not allow /bin/systemctl start --no-block oms-updater; append it as root per the instructions and validate',
+          E6108:
+            'tools/online_updater/online_updater.py is not in the repo yet. First deploy the backend code containing this page and the updater with the existing process and restart oms, then use this page',
+          E6109: 'Bootstrapping the updater failed (permission, syntax, stdlib or write); update not triggered',
+          E6201:
+            'Startup/layout check failed: dist is not a symlink, or the backend directory is not side by side, or /app/hbs/oms is not writable. Write operations are disabled; oms itself still runs',
+          E6202: 'zip verification failed (magic, size or sha256 mismatch)',
+          E6203: 'zip contains illegal entries (path traversal, symlinks, over-limit or reserved names)',
+          E6204: 'index.html missing or asset references incomplete',
+          E6205: 'Insufficient disk space (need ≥ extracted size ×2 + 1 GB)',
+          E6206: 'Post-publish verification failed; automatically switched back to the previous version',
+          E6301: 'Command step failed',
+          E6302: 'Step timed out',
+          E6303: 'Post-restart probe failed',
+          E6401: 'Update failed, automatically rolled back',
+          E6402: 'Rollback failed, manual intervention required'
+        }
+      },
       common: {
         status: {
           enable: 'Enable',
