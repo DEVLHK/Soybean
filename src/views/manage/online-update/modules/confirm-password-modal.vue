@@ -82,7 +82,6 @@ function handleSubmit() {
         />
       </NFormItem>
       <NAlert v-if="error" type="error" class="mb-12px">{{ error }}</NAlert>
-      <div class="text-12px text-gray-400">{{ $t('page.manage.onlineUpdate.footer.httpsHint') }}</div>
     </NForm>
     <template #footer>
       <NSpace justify="end" :size="16">

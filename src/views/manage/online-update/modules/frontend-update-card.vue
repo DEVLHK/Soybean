@@ -267,6 +267,7 @@ function compressInWorker(entries: Array<{ path: string; file: File; level: 0 | 
         case 'file-done':
           fileIndex += 1;
           compressStage.value.done = fileIndex;
+          compressStage.value.pct = Math.round((fileIndex / entries.length) * 100);
           sendFileHeader();
           break;
         case 'done': {
@@ -363,8 +364,7 @@ async function uploadChunks(
       }
 
       if (ok) {
-        receivedIndexes.value.add(index);
-        confirmedBytes.value += part.size;
+        // 进度记账统一由调用方的 onChunkOk 处理，此处重复累加会导致百分比翻倍
         onChunkOk(index, part.size);
       } else {
         aborted = true;
@@ -394,6 +394,7 @@ async function startPipeline(entries: Array<{ path: string; file: File; level: 0
       zipBlob.value = blob;
       compressStage.value.rawBytes = rawTotal;
       compressStage.value.outBytes = blob.size;
+      compressStage.value.pct = 100;
       compressStage.value.status = 'done';
       zip = blob;
     }
@@ -565,11 +566,6 @@ const precheckColumns: DataTableColumns<Api.OnlineUpdate.PrecheckItem> = [
 
 <template>
   <NCard :title="$t('page.manage.onlineUpdate.front.title')" :bordered="false" size="small" class="card-wrapper">
-    <NAlert type="info" class="mb-12px">{{ $t('page.manage.onlineUpdate.front.scenarioA') }}</NAlert>
-    <NAlert type="warning" class="mb-12px" :title="$t('page.manage.onlineUpdate.front.notesTitle')">
-      {{ $t('page.manage.onlineUpdate.front.notesBody') }}
-    </NAlert>
-
     <!-- 选择区 -->
     <NRadioGroup v-model:value="source" class="mb-8px" :disabled="Boolean(taskId)">
       <NRadio value="folder">{{ $t('page.manage.onlineUpdate.front.sourceFolder') }}</NRadio>

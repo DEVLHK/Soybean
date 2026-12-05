@@ -136,11 +136,20 @@ declare namespace Api {
       canPublish: boolean;
     }
 
+    /** 后端预检步骤计划项（固定/建议命令只读展示） */
+    interface PlanStep {
+      key: string;
+      /** 命令/动作文本 */
+      name: string;
+      /** 是否建议步骤（区别于固定五条） */
+      suggested?: boolean;
+    }
+
     /** 后端预检结果 */
     interface BackendPrecheckResult {
       checks: PrecheckItem[];
       /** 固定步骤名与命令文本（由后端下发，前端只读展示） */
-      plan?: Array<Record<string, unknown>>;
+      plan?: PlanStep[] | null;
       canRun: boolean;
     }
 

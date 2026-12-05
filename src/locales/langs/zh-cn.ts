@@ -864,16 +864,12 @@ const local: App.I18n.Schema = {
           backCommit: '当前 commit',
           omsService: 'oms 服务',
           updaterUnit: 'updater 单元',
-          updaterDeployed: '已部署 updater',
-          updaterRepo: '仓库中 updater',
           updaterSha: 'sha256',
-          updaterMin: '最低要求',
           running: '运行中（pm2 / serve :4000）',
           restarting: '重启中',
           notRunning: '未运行',
           notConfigured: '未配置',
-          standby: '待命（oneshot）',
-          noCopy: '尚无运行副本，执行时将从当前仓库引导'
+          standby: '待命（oneshot）'
         },
         mutex: {
           idleTitle: '互斥锁空闲',
@@ -885,12 +881,7 @@ const local: App.I18n.Schema = {
         },
         layoutError: '启动/布局校验失败：{msg}。写操作已禁用；oms 本身仍可运行',
         front: {
-          title: '前端更新（上传文件，目标 /app/hbs/oms/dist）',
-          scenarioA:
-            '已确认为场景 A：/app/hbs/oms/dist 是软链接，指向 /home/dev/oms/dist，与 Soybean-backend 并列。发布 = 解压到 dist_releases 下的新版本目录 → 校验 → ln -s 临时链接 + os.replace 原子切换；旧目标不动作为上一版，回滚 = 把链接切回去。',
-          notesTitle: '两个必须遵守的注意点',
-          notesBody:
-            'hbs 必须对 /app/hbs/oms 有写权限，否则无法创建 dist_releases 或替换软链接。切换后，Mac 上原有手工 rsync 到 /home/dev/oms/dist 的流程不再是线上入口，须统一走本页面发布；旧目标目录属 root，不要在其中写入。',
+          title: '前端更新',
           sourceFolder: '选择文件夹 / 多文件（自动压缩）',
           sourceZip: '选择 zip（不重复压缩）',
           dropHint: '将 zip 或文件夹拖到此处，或点击选择。已是 zip 将直接校验上传；文件夹会在浏览器内压缩后再上传。',
@@ -924,7 +915,7 @@ const local: App.I18n.Schema = {
           precheckReserved: '不含保留名',
           precheckDisk: '磁盘空间',
           precheckLayout: 'dist 布局校验（启动时）',
-          publish: '发布到 /app/hbs/oms/dist…',
+          publish: '发布',
           publishing: '发布中…',
           reselect: '重新选择文件',
           progressTitle: '发布进度',
@@ -945,13 +936,10 @@ const local: App.I18n.Schema = {
           layout: 'dist 布局校验（启动时）'
         },
         back: {
-          title: '后端更新（固定五条命令，原目录，需重启）',
+          title: '后端更新',
           colIndex: '序',
           colKind: '类别',
           colCmd: '命令',
-          fixedLead: '固定步骤与建议步骤',
-          fixedBody:
-            '上面五条是固定命令，按序执行、遇错即停。步骤条里标注「建议」的是围绕它们的保护动作（记录 commit、备份配置、探测、回滚、同步 updater），不属于这五条。同步 updater 不是开关：只在成功且探测通过之后执行；失败或回滚时跳过。',
           optFetchFirst: '先执行 git fetch origin（建议开启；默认关）',
           optKeepLocalConfig: '保留服务器本地配置，reset 后恢复（建议）',
           optAutoRollback: '失败时自动回滚（建议）',
@@ -992,11 +980,11 @@ const local: App.I18n.Schema = {
           rbAfterRestart: '已回到更新前的 commit 并重启，旧版本探测通过。',
           noSync: '未同步 updater，已部署版本保持为上一版 {version}。',
           failTitle: '更新失败，未开启自动回滚',
-          failBody: '工作区已被 reset / pull 改动，请按手工应急命令处理。',
+          failBody: '工作区已被 reset / pull 改动，请联系管理员按应急流程处理。',
           rbFailTitle: '回滚也失败，需要人工介入',
-          rbFailBody: '请复制下面的手工应急命令，SSH 到服务器以 hbs 用户执行。',
+          rbFailBody: '请联系管理员，SSH 到服务器以 hbs 用户按应急流程处理。',
           stalledTitle: 'updater 心跳丢失',
-          stalledBody: '请联系管理员，并使用同样的手工应急命令。'
+          stalledBody: '请联系管理员处理。'
         },
         status: {
           pass: '通过',
@@ -1056,9 +1044,6 @@ const local: App.I18n.Schema = {
           actionSync: '同步 updater',
           hint: '审计记录操作人、IP、动作（含首次引导部署 updater、同步 updater）、参数摘要（只含布尔选项、sha256 与 updater 版本）和结果；密码与令牌永不入库、不入日志。'
         },
-        manual: {
-          title: '手工应急命令'
-        },
         risk: {
           title: '目录关系与风险',
           colScene: '场景',
@@ -1092,16 +1077,13 @@ const local: App.I18n.Schema = {
         },
         poll: {
           restarting: '服务重启中，正在等待恢复…',
-          timeout: '等待服务恢复超时，请稍后刷新；若仍失败请使用手工应急命令'
+          timeout: '等待服务恢复超时，请稍后刷新；若仍失败请联系管理员'
         },
         log: {
           copy: '复制',
           download: '下载',
           filter: '日志关键字过滤',
           truncated: '仅显示最近 5000 行'
-        },
-        footer: {
-          httpsHint: '建议通过 HTTPS 访问'
         },
         empty: {
           noAuth: '无权限查看系统在线升级',
@@ -1119,7 +1101,7 @@ const local: App.I18n.Schema = {
           E6102: 'updater 未运行或触发失败',
           E6103: '已部署 updater 版本低于最低要求，已禁用执行更新',
           E6104: '新版 updater 需要尚未落地的 systemd 或 sudoers 变更，请先按提示完成后再更新',
-          E6105: 'updater 同步失败，但后端更新本身已成功；已部署文件保持上一版。可按手工应急命令从 .bak 恢复',
+          E6105: 'updater 同步失败，但后端更新本身已成功；已部署文件保持上一版',
           E6106: '未配置 oms-updater.service，请用 root 执行创建单元与 daemon-reload 命令',
           E6107: 'sudoers 未放行 /bin/systemctl start --no-block oms-updater，请用 root 按提示追加并校验',
           E6108:

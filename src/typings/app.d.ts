@@ -1019,16 +1019,12 @@ declare namespace App {
               backCommit: string;
               omsService: string;
               updaterUnit: string;
-              updaterDeployed: string;
-              updaterRepo: string;
               updaterSha: string;
-              updaterMin: string;
               running: string;
               restarting: string;
               notRunning: string;
               notConfigured: string;
               standby: string;
-              noCopy: string;
             };
             mutex: {
               idleTitle: string;
@@ -1041,9 +1037,6 @@ declare namespace App {
             layoutError: string;
             front: {
               title: string;
-              scenarioA: string;
-              notesTitle: string;
-              notesBody: string;
               sourceFolder: string;
               sourceZip: string;
               dropHint: string;
@@ -1100,8 +1093,6 @@ declare namespace App {
               colIndex: string;
               colKind: string;
               colCmd: string;
-              fixedLead: string;
-              fixedBody: string;
               optFetchFirst: string;
               optKeepLocalConfig: string;
               optAutoRollback: string;
@@ -1199,9 +1190,6 @@ declare namespace App {
               actionSync: string;
               hint: string;
             };
-            manual: {
-              title: string;
-            };
             risk: {
               title: string;
               colScene: string;
@@ -1242,9 +1230,6 @@ declare namespace App {
               download: string;
               filter: string;
               truncated: string;
-            };
-            footer: {
-              httpsHint: string;
             };
             empty: {
               noAuth: string;

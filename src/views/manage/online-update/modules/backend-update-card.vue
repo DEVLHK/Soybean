@@ -40,12 +40,8 @@ onMounted(() => {
   loadPrecheck();
 });
 
-/** 固定命令行（kind=fixed，按序展示，执行确认弹窗复用） */
-const fixedCmds = computed(() =>
-  (precheck.value?.plan ?? [])
-    .filter(item => String(item.kind ?? 'fixed') === 'fixed')
-    .map(item => String(item.cmd ?? item.command ?? ''))
-);
+/** 固定命令行（suggested=false 的五条，按序展示，执行确认弹窗复用） */
+const fixedCmds = computed(() => (precheck.value?.plan ?? []).filter(item => !item.suggested).map(item => item.name));
 
 interface PlanRow {
   index: number;
@@ -56,8 +52,8 @@ interface PlanRow {
 const planRows = computed<PlanRow[]>(() =>
   (precheck.value?.plan ?? []).map((item, idx) => ({
     index: idx + 1,
-    kind: String(item.kind ?? 'fixed'),
-    cmd: String(item.cmd ?? item.command ?? '')
+    kind: item.suggested ? 'suggested' : 'fixed',
+    cmd: item.name
   }))
 );
 
@@ -159,6 +155,9 @@ const precheckColumns: DataTableColumns<Api.OnlineUpdate.PrecheckItem> = [
   }
 ];
 
+/** 预检表展示行：隐藏"场景 A 布局校验"（layout 项，结果已体现在页面级 E6201 告警与 canRun 门禁中） */
+const precheckRows = computed(() => (precheck.value?.checks ?? []).filter(item => item.key !== 'layout'));
+
 // ==================== 执行更新 ====================
 
 const taskId = ref<string | null>(null);
@@ -249,20 +248,10 @@ const terminalView = computed(() => {
       return null;
   }
 });
-
-const manualCommands = computed(() => {
-  const value = terminalTask.value?.manualCommands;
-  return typeof value === 'string' && value.trim() ? value : '';
-});
 </script>
 
 <template>
   <NCard :title="$t('page.manage.onlineUpdate.back.title')" :bordered="false" size="small" class="card-wrapper">
-    <!-- 固定命令 + 建议步骤说明 -->
-    <NAlert type="info" class="mb-8px">
-      <template #header>{{ $t('page.manage.onlineUpdate.back.fixedLead') }}</template>
-      {{ $t('page.manage.onlineUpdate.back.fixedBody') }}
-    </NAlert>
     <NDataTable
       size="small"
       class="mb-12px"
@@ -297,7 +286,7 @@ const manualCommands = computed(() => {
       size="small"
       class="mb-12px"
       :columns="precheckColumns"
-      :data="precheck?.checks ?? []"
+      :data="precheckRows"
       :loading="precheckLoading"
       :row-key="(row: Api.OnlineUpdate.PrecheckItem) => row.key"
     />
@@ -311,17 +300,6 @@ const manualCommands = computed(() => {
     <NAlert v-if="terminalView" :type="terminalView.type" class="mt-12px" :title="terminalView.title">
       {{ terminalView.body }}
     </NAlert>
-    <div v-if="manualCommands" class="mt-8px flex flex-col gap-8px">
-      <div class="flex items-center justify-between">
-        <span class="text-13px font-medium">{{ $t('page.manage.onlineUpdate.manual.title') }}</span>
-        <NButton size="tiny" @click="copyText(manualCommands)">
-          {{ $t('page.manage.onlineUpdate.back.copyCmds') }}
-        </NButton>
-      </div>
-      <pre
-        class="m-0 max-h-240px overflow-auto rounded-4px bg-gray-100 p-12px font-mono text-12px leading-18px dark:bg-dark"
-        >{{ manualCommands }}</pre>
-    </div>
 
     <!-- 进度（执行确认后） -->
     <template v-if="taskId">

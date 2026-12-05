@@ -870,16 +870,12 @@ const local: App.I18n.Schema = {
           backCommit: 'Current Commit',
           omsService: 'oms Service',
           updaterUnit: 'updater Unit',
-          updaterDeployed: 'Deployed updater',
-          updaterRepo: 'Repo updater',
           updaterSha: 'sha256',
-          updaterMin: 'Minimum Required',
           running: 'Running (pm2 / serve :4000)',
           restarting: 'Restarting',
           notRunning: 'Not Running',
           notConfigured: 'Not Configured',
-          standby: 'Standby (oneshot)',
-          noCopy: 'No runtime copy yet; it will be bootstrapped from the current repo on first run'
+          standby: 'Standby (oneshot)'
         },
         mutex: {
           idleTitle: 'Mutex Idle',
@@ -893,12 +889,7 @@ const local: App.I18n.Schema = {
         },
         layoutError: 'Startup/layout check failed: {msg}. Write operations are disabled; oms itself is still running',
         front: {
-          title: 'Frontend Update (Upload files, target /app/hbs/oms/dist)',
-          scenarioA:
-            'Confirmed as scenario A: /app/hbs/oms/dist is a symlink pointing to /home/dev/oms/dist, side by side with Soybean-backend. Publish = extract to a new dist_releases directory → verify → ln -s temp link + os.replace atomic switch; old target stays as the previous version, rollback = switch the link back.',
-          notesTitle: 'Two rules you must follow',
-          notesBody:
-            'hbs must have write access to /app/hbs/oms, otherwise dist_releases cannot be created or the symlink replaced. After switching, the old manual rsync-to-/home/dev/oms/dist flow from the Mac is no longer the live entry; always publish from this page. The old target directory belongs to root, never write into it.',
+          title: 'Frontend Update',
           sourceFolder: 'Select folder / multiple files (auto-compress)',
           sourceZip: 'Select zip (no re-compression)',
           dropHint:
@@ -933,7 +924,7 @@ const local: App.I18n.Schema = {
           precheckReserved: 'No reserved names',
           precheckDisk: 'Disk space',
           precheckLayout: 'dist layout check (startup)',
-          publish: 'Publish to /app/hbs/oms/dist…',
+          publish: 'Publish',
           publishing: 'Publishing…',
           reselect: 'Select files again',
           progressTitle: 'Publish progress',
@@ -954,13 +945,10 @@ const local: App.I18n.Schema = {
           layout: 'dist layout check (startup)'
         },
         back: {
-          title: 'Backend Update (5 fixed commands, same directory, restart required)',
+          title: 'Backend Update',
           colIndex: '#',
           colKind: 'Kind',
           colCmd: 'Command',
-          fixedLead: 'Fixed steps and suggested steps',
-          fixedBody:
-            'The five commands above are fixed and run in order, stopping on the first error. Steps tagged "suggested" in the progress view are protective actions around them (record commit, back up config, probe, rollback, sync updater) and are not part of the five. Syncing the updater is not a switch: it only runs after success and a passed probe; on failure or rollback it is skipped.',
           optFetchFirst: 'Run git fetch origin first (recommended; default off)',
           optKeepLocalConfig: 'Keep server-local config, restore after reset (recommended)',
           optAutoRollback: 'Auto rollback on failure (recommended)',
@@ -1004,11 +992,13 @@ const local: App.I18n.Schema = {
           rbAfterRestart: 'Rolled back to the pre-update commit and restarted; the old-version probe passed.',
           noSync: 'updater not synced, the deployed copy stays at the previous version {version}.',
           failTitle: 'Update failed, auto-rollback not enabled',
-          failBody: 'The worktree has been modified by reset / pull; please follow the manual emergency commands.',
+          failBody:
+            'The worktree has been modified by reset / pull; please contact the administrator to follow the emergency procedure.',
           rbFailTitle: 'Rollback also failed, manual intervention required',
-          rbFailBody: 'Copy the manual emergency commands below and run them on the server as user hbs.',
+          rbFailBody:
+            'Please contact the administrator to handle it on the server as user hbs following the emergency procedure.',
           stalledTitle: 'updater heartbeat lost',
-          stalledBody: 'Please contact the administrator and use the same manual emergency commands.'
+          stalledBody: 'Please contact the administrator.'
         },
         status: {
           pass: 'Pass',
@@ -1068,9 +1058,6 @@ const local: App.I18n.Schema = {
           actionSync: 'Sync updater',
           hint: 'The audit records operator, IP, actions (including updater bootstrap and sync), parameter summaries (boolean options, sha256 and updater versions only) and results; passwords and tokens never enter the database or logs.'
         },
-        manual: {
-          title: 'Manual Emergency Commands'
-        },
         risk: {
           title: 'Directory Layout & Risks',
           colScene: 'Scenario',
@@ -1104,17 +1091,13 @@ const local: App.I18n.Schema = {
         },
         poll: {
           restarting: 'Service restarting, waiting for recovery…',
-          timeout:
-            'Timed out waiting for the service to recover; please refresh later, or use the manual emergency commands'
+          timeout: 'Timed out waiting for the service to recover; please refresh later, or contact the administrator'
         },
         log: {
           copy: 'Copy',
           download: 'Download',
           filter: 'Filter log by keyword',
           truncated: 'Only the most recent 5000 lines are shown'
-        },
-        footer: {
-          httpsHint: 'HTTPS access recommended'
         },
         empty: {
           noAuth: 'No permission to view System Online Update',
@@ -1134,7 +1117,7 @@ const local: App.I18n.Schema = {
           E6104:
             'The new updater needs systemd or sudoers changes that are not in place yet; complete them per the instructions before updating',
           E6105:
-            'updater sync failed, but the backend update itself succeeded; the deployed file stays at the previous version. You can restore from .bak with the manual emergency commands',
+            'updater sync failed, but the backend update itself succeeded; the deployed file stays at the previous version',
           E6106: 'oms-updater.service is not configured; run the unit creation and daemon-reload commands as root',
           E6107:
             'sudoers does not allow /bin/systemctl start --no-block oms-updater; append it as root per the instructions and validate',

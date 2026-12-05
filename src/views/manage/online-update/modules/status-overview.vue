@@ -112,35 +112,11 @@ const updaterShaSame = computed(() => {
       </NGi>
     </NGrid>
 
-    <NDescriptions
-      label-placement="left"
-      :column="2"
-      size="small"
-      class="mt-8px"
-      :title="$t('page.manage.onlineUpdate.manual.title')"
-    >
-      <NDescriptionsItem :label="$t('page.manage.onlineUpdate.overview.updaterDeployed')">
-        <template v-if="updaterDeployed">
-          {{ updaterDeployed.version }}（{{ overview?.updater.deployed?.protocol }}） {{ updaterDeployed.path }}
-        </template>
-        <template v-else>{{ $t('page.manage.onlineUpdate.overview.noCopy') }}</template>
-      </NDescriptionsItem>
-      <NDescriptionsItem :label="$t('page.manage.onlineUpdate.overview.updaterRepo')">
-        {{
-          updaterRepo
-            ? `${updaterRepo.version}（${updaterRepo.protocol}） ${updaterRepo.path}`
-            : $t('page.manage.onlineUpdate.error.E6108')
-        }}
-      </NDescriptionsItem>
+    <NDescriptions label-placement="left" :column="2" size="small" class="mt-8px">
       <NDescriptionsItem :label="$t('page.manage.onlineUpdate.overview.updaterSha')">
         <template v-if="updaterShaSame === null">—</template>
         <template v-else-if="updaterShaSame">{{ $t('page.manage.onlineUpdate.status.pass') }}</template>
-        <template v-else>
-          {{ $t('page.manage.onlineUpdate.overview.updaterSha') }}{{ $t('page.manage.onlineUpdate.status.warn') }}
-        </template>
-      </NDescriptionsItem>
-      <NDescriptionsItem :label="$t('page.manage.onlineUpdate.overview.updaterMin')">
-        {{ overview?.updater.minRequiredVersion ?? '—' }}
+        <template v-else>{{ $t('page.manage.onlineUpdate.status.warn') }}</template>
       </NDescriptionsItem>
     </NDescriptions>
   </NCard>

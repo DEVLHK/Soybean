@@ -94,8 +94,6 @@ function handleAnyTerminal() {
       <BackendUpdateCard :overview="overview" @terminal="handleAnyTerminal" />
       <TaskHistory :overview="overview" @terminal="handleAnyTerminal" />
 
-      <div class="text-12px text-gray-400">{{ $t('page.manage.onlineUpdate.footer.httpsHint') }}</div>
-
       <!-- 前端发布二次确认 -->
       <ConfirmPasswordModal
         v-model:show="publishConfirmShow"

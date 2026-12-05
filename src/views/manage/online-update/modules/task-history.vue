@@ -33,6 +33,14 @@ const gated = computed(() => {
   return false;
 });
 
+/** 最新版本在前（后端按目录名升序返回）；原始链接目标（初始备份）固定放最后 */
+const frontendReleases = computed<Api.OnlineUpdate.FrontendRelease[]>(() => {
+  const list = [...(props.overview?.frontend.releases ?? [])];
+  const original = list.filter(item => item.isOriginal);
+  const versions = list.filter(item => !item.isOriginal).sort((a, b) => (b.time ?? b.id).localeCompare(a.time ?? a.id));
+  return [...versions, ...original];
+});
+
 const frontendColumns: DataTableColumns<Api.OnlineUpdate.FrontendRelease> = [
   { title: $t('page.manage.onlineUpdate.history.colVersion'), key: 'id', align: 'left', width: 220 },
   {
@@ -245,7 +253,7 @@ const progressTitle = computed(() => {
         <NDataTable
           size="small"
           :columns="frontendColumns"
-          :data="overview?.frontend.releases ?? []"
+          :data="frontendReleases"
           :row-key="(row: Api.OnlineUpdate.FrontendRelease) => row.id"
         />
       </NTabPane>
