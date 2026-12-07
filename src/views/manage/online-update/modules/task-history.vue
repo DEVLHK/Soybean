@@ -248,10 +248,12 @@ const progressTitle = computed(() => {
 
 <template>
   <NCard :title="$t('page.manage.onlineUpdate.history.title')" :bordered="false" size="small" class="card-wrapper">
-    <NTabs v-model:value="tab" type="line" size="small">
+    <NTabs v-model:value="tab" type="segment" size="small">
       <NTabPane name="frontend" :tab="$t('page.manage.onlineUpdate.history.tabFront')">
         <NDataTable
           size="small"
+          :single-line="false"
+          :scroll-x="820"
           :columns="frontendColumns"
           :data="frontendReleases"
           :row-key="(row: Api.OnlineUpdate.FrontendRelease) => row.id"
@@ -260,6 +262,8 @@ const progressTitle = computed(() => {
       <NTabPane name="backend" :tab="$t('page.manage.onlineUpdate.history.tabBack')">
         <NDataTable
           size="small"
+          :single-line="false"
+          :scroll-x="900"
           :columns="columns"
           :data="data"
           :loading="loading"
@@ -269,13 +273,12 @@ const progressTitle = computed(() => {
       </NTabPane>
     </NTabs>
 
-    <div class="mt-8px text-12px text-gray-400">{{ $t('page.manage.onlineUpdate.history.hint') }}</div>
+    <div class="mt-8px text-12px op-40">{{ $t('page.manage.onlineUpdate.history.hint') }}</div>
 
-    <!-- 回滚进度（回滚确认后） -->
-    <template v-if="rollbackTaskId">
-      <div class="mt-12px text-14px font-medium">{{ progressTitle }}</div>
+    <!-- 回滚进度（回滚确认后；历史卡内的内嵌子卡，与前端/后端更新卡的进度子卡同形态） -->
+    <NCard v-if="rollbackTaskId" embedded size="small" :bordered="false" class="mt-12px" :title="progressTitle">
       <TaskProgress :task-id="rollbackTaskId" @terminal="handleRollbackTerminal" />
-    </template>
+    </NCard>
 
     <!-- 回滚二次确认 -->
     <ConfirmPasswordModal

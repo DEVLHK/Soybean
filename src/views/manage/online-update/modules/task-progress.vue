@@ -116,6 +116,16 @@ function onLogScroll() {
   autoScroll.value = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
 }
 
+/** 日志行轻量着色（仅样式，不做 HTML 注入；优先级：错误 > 成功 > 警告 > 命令 > 弱化） */
+function logLineClass(line: string) {
+  if (/E6\d{3}|ERROR|FATAL|Traceback|失败|错误|timeout/i.test(line)) return 'ln-err';
+  if (/SUCCESS|探测通过|成功/.test(line)) return 'ln-ok';
+  if (/WARN|ROLLED_BACK|回滚|警告/i.test(line)) return 'ln-warn';
+  if (/^\s*(\$|#|>)/.test(line)) return 'ln-cmd';
+  if (/^\s*[([]|（示例）/.test(line)) return 'ln-dim';
+  return '';
+}
+
 async function pollOnce() {
   const { data, error } = await fetchOnlineUpdateTask(props.taskId);
 
@@ -238,15 +248,7 @@ onBeforeUnmount(() => {
       </li>
     </ol>
 
-    <div
-      ref="logBoxRef"
-      class="max-h-320px overflow-auto rounded-4px bg-gray-100 p-12px font-mono text-12px leading-18px dark:bg-dark"
-      @scroll="onLogScroll"
-    >
-      <div v-for="(line, index) in visibleLogLines" :key="index">{{ line }}</div>
-    </div>
-    <div v-if="isLogTruncated" class="text-12px text-gray-400">{{ $t('page.manage.onlineUpdate.log.truncated') }}</div>
-
+    <!-- 日志工具栏（面板上方） -->
     <div class="flex flex-wrap items-center gap-12px">
       <NInput
         v-model:value="logFilter"
@@ -258,7 +260,45 @@ onBeforeUnmount(() => {
       <NButton size="small" @click="copyLog">{{ $t('page.manage.onlineUpdate.log.copy') }}</NButton>
       <NButton size="small" @click="downloadLog">{{ $t('page.manage.onlineUpdate.log.download') }}</NButton>
     </div>
+
+    <!-- 日志面板（深色底、等宽 13/20，亮暗模式一致） -->
+    <div ref="logBoxRef" class="log-panel" @scroll="onLogScroll">
+      <div v-for="(line, index) in visibleLogLines" :key="index" :class="logLineClass(line)">{{ line }}</div>
+    </div>
+    <div v-if="isLogTruncated" class="text-12px op-40">{{ $t('page.manage.onlineUpdate.log.truncated') }}</div>
   </div>
 </template>
 
-<style scoped></style>
+<style scoped>
+/* 仅本页日志面板：深色底、系统等宽栈、浅边框（亮暗模式均保持深底） */
+.log-panel {
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 13px;
+  line-height: 20px;
+  color: #d4d4d8;
+  background: #0f1115;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 12px 14px;
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  tab-size: 2;
+}
+.log-panel .ln-cmd {
+  color: #9cdcfe;
+}
+.log-panel .ln-ok {
+  color: #7ee2a8;
+}
+.log-panel .ln-warn {
+  color: #f0c36a;
+}
+.log-panel .ln-err {
+  color: #ff8a8a;
+}
+.log-panel .ln-dim {
+  color: #8b8f98;
+}
+</style>

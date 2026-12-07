@@ -1019,7 +1019,6 @@ declare namespace App {
               backCommit: string;
               omsService: string;
               updaterUnit: string;
-              updaterSha: string;
               running: string;
               restarting: string;
               notRunning: string;
@@ -1135,12 +1134,6 @@ declare namespace App {
               rbFailBody: string;
               stalledTitle: string;
               stalledBody: string;
-            };
-            status: {
-              pass: string;
-              warn: string;
-              fail: string;
-              missing: string;
             };
             confirm: {
               title: string;

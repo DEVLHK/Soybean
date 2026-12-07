@@ -27,15 +27,6 @@ const mutexI18n = computed(() => {
     body: '前端发布与后端更新共用一把全局锁；任何一方运行时，另一方的按钮会被禁用。'
   };
 });
-
-const updaterDeployed = computed(() => props.overview?.updater.deployed ?? null);
-const updaterRepo = computed(() => props.overview?.updater.repo ?? null);
-const updaterShaSame = computed(() => {
-  const d = updaterDeployed.value;
-  const r = updaterRepo.value;
-  if (!d?.sha256 || !r?.sha256) return null;
-  return d.sha256 === r.sha256;
-});
 </script>
 
 <template>
@@ -53,72 +44,99 @@ const updaterShaSame = computed(() => {
       {{ overview.layoutError?.msg }}
     </NAlert>
 
-    <NGrid responsive="screen" item-responsive cols="1 s:2" :x-gap="16">
-      <NGi>
-        <NDescriptions
-          label-placement="left"
-          :column="1"
-          size="small"
-          :title="$t('page.manage.onlineUpdate.mutex.typeFrontend')"
-        >
-          <NDescriptionsItem :label="$t('page.manage.onlineUpdate.overview.frontTarget')">
-            /app/hbs/oms/dist
-          </NDescriptionsItem>
-          <NDescriptionsItem :label="$t('page.manage.onlineUpdate.overview.distKind')">
-            {{ overview?.frontend.isSymlink ? `软链接 → ${overview.frontend.realPath}` : '—' }}
-          </NDescriptionsItem>
-          <NDescriptionsItem :label="$t('page.manage.onlineUpdate.overview.frontVersion')">
-            {{ overview?.frontend.releases.find(r => r.isCurrent)?.id ?? '—' }}
-          </NDescriptionsItem>
-          <NDescriptionsItem :label="$t('page.manage.onlineUpdate.overview.staticService')">
-            <NTag type="success" size="small">{{ $t('page.manage.onlineUpdate.overview.running') }}</NTag>
-          </NDescriptionsItem>
-        </NDescriptions>
-      </NGi>
-      <NGi>
-        <NDescriptions
-          label-placement="left"
-          :column="1"
-          size="small"
-          :title="$t('page.manage.onlineUpdate.mutex.typeBackend')"
-        >
-          <NDescriptionsItem :label="$t('page.manage.onlineUpdate.overview.backDir')">
-            {{ overview?.backend.repoPath }}
-          </NDescriptionsItem>
-          <NDescriptionsItem :label="$t('page.manage.onlineUpdate.overview.backCommit')">
-            {{
-              overview?.backend.headSha
-                ? `${overview.backend.headSha.slice(0, 7)} ${overview.backend.headSubject ?? ''}`
-                : '—'
-            }}
-          </NDescriptionsItem>
-          <NDescriptionsItem :label="$t('page.manage.onlineUpdate.overview.omsService')">
-            <NTag :type="overview?.backend.serviceActive ? 'success' : 'error'" size="small">
-              {{ overview?.backend.serviceActive ? 'active' : 'inactive' }}
-            </NTag>
-          </NDescriptionsItem>
-          <NDescriptionsItem :label="$t('page.manage.onlineUpdate.overview.updaterUnit')">
-            <!--
-              oneshot 单元 systemctl is-active 几乎恒为 inactive，
-              "已配置"须看 unitConfigured（systemctl cat 探测），active 仅表示正在执行
-            -->
-            {{
-              overview?.updater.unitConfigured === false
-                ? $t('page.manage.onlineUpdate.overview.notConfigured')
-                : $t('page.manage.onlineUpdate.overview.standby')
-            }}
-          </NDescriptionsItem>
-        </NDescriptions>
-      </NGi>
-    </NGrid>
+    <!-- 两个独立小卡：前端 / 后端（对应原型 Grid 单元：圆角边框卡 + 键值行 + 状态胶囊） -->
+    <div class="grid grid-cols-2 gap-16px lt-md:grid-cols-1">
+      <div
+        class="rd-16px b-1 b-solid b-[rgba(0,0,0,0.15)] dark:b-[rgba(255,255,255,0.15)] p-20px flex flex-col gap-16px min-w-0"
+      >
+        <div class="divide-y divide-[rgba(128,128,128,0.12)] flex flex-col">
+          <div class="flex items-start gap-16px py-8px text-14px lh-20px">
+            <span class="w-132px shrink-0 op-60">{{ $t('page.manage.onlineUpdate.overview.frontTarget') }}</span>
+            <span class="min-w-0 flex-1 break-all">/app/hbs/oms/dist</span>
+          </div>
+          <div class="flex items-start gap-16px py-8px text-14px lh-20px">
+            <span class="w-132px shrink-0 op-60">{{ $t('page.manage.onlineUpdate.overview.distKind') }}</span>
+            <span class="min-w-0 flex-1 break-all">
+              {{ overview?.frontend.isSymlink ? `软链接 → ${overview.frontend.realPath}` : '—' }}
+            </span>
+          </div>
+          <div class="flex items-start gap-16px py-8px text-14px lh-20px">
+            <span class="w-132px shrink-0 op-60">{{ $t('page.manage.onlineUpdate.overview.frontVersion') }}</span>
+            <span class="min-w-0 flex-1 break-all">
+              {{ overview?.frontend.releases.find(r => r.isCurrent)?.id ?? '—' }}
+            </span>
+          </div>
+          <div class="flex items-start gap-16px py-8px text-14px lh-20px">
+            <span class="w-132px shrink-0 op-60">{{ $t('page.manage.onlineUpdate.overview.staticService') }}</span>
+            <span class="min-w-0 flex-1">
+              <NTag round :bordered="false" size="small" type="success">
+                <template #icon>
+                  <span class="inline-block w-6px h-6px rd-full bg-current" />
+                </template>
+                {{ $t('page.manage.onlineUpdate.overview.running') }}
+              </NTag>
+            </span>
+          </div>
+        </div>
+      </div>
 
-    <NDescriptions label-placement="left" :column="2" size="small" class="mt-8px">
-      <NDescriptionsItem :label="$t('page.manage.onlineUpdate.overview.updaterSha')">
-        <template v-if="updaterShaSame === null">—</template>
-        <template v-else-if="updaterShaSame">{{ $t('page.manage.onlineUpdate.status.pass') }}</template>
-        <template v-else>{{ $t('page.manage.onlineUpdate.status.warn') }}</template>
-      </NDescriptionsItem>
-    </NDescriptions>
+      <div
+        class="rd-16px b-1 b-solid b-[rgba(0,0,0,0.15)] dark:b-[rgba(255,255,255,0.15)] p-20px flex flex-col gap-16px min-w-0"
+      >
+        <div class="divide-y divide-[rgba(128,128,128,0.12)] flex flex-col">
+          <div class="flex items-start gap-16px py-8px text-14px lh-20px">
+            <span class="w-132px shrink-0 op-60">{{ $t('page.manage.onlineUpdate.overview.backDir') }}</span>
+            <span class="min-w-0 flex-1 break-all">{{ overview?.backend.repoPath ?? '—' }}</span>
+          </div>
+          <div class="flex items-start gap-16px py-8px text-14px lh-20px">
+            <span class="w-132px shrink-0 op-60">{{ $t('page.manage.onlineUpdate.overview.backCommit') }}</span>
+            <span class="min-w-0 flex-1 break-all">
+              {{
+                overview?.backend.headSha
+                  ? `${overview.backend.headSha.slice(0, 7)} ${overview.backend.headSubject ?? ''}`
+                  : '—'
+              }}
+            </span>
+          </div>
+          <div class="flex items-start gap-16px py-8px text-14px lh-20px">
+            <span class="w-132px shrink-0 op-60">{{ $t('page.manage.onlineUpdate.overview.omsService') }}</span>
+            <span class="min-w-0 flex-1">
+              <NTag round :bordered="false" size="small" :type="overview?.backend.serviceActive ? 'success' : 'error'">
+                <template #icon>
+                  <span class="inline-block w-6px h-6px rd-full bg-current" />
+                </template>
+                {{
+                  overview?.backend.serviceActive
+                    ? `active${overview.backend.port ? `，端口 ${overview.backend.port}` : ''}`
+                    : 'inactive'
+                }}
+              </NTag>
+            </span>
+          </div>
+          <div class="flex items-start gap-16px py-8px text-14px lh-20px">
+            <span class="w-132px shrink-0 op-60">{{ $t('page.manage.onlineUpdate.overview.updaterUnit') }}</span>
+            <span class="min-w-0 flex-1">
+              <!-- oneshot 单元 is-active 几乎恒为 inactive，"已配置"看 unitConfigured（systemctl cat） -->
+              <NTag
+                round
+                :bordered="false"
+                size="small"
+                :type="overview?.updater.unitConfigured === false ? 'error' : 'default'"
+              >
+                <template #icon>
+                  <span class="inline-block w-6px h-6px rd-full bg-current" />
+                </template>
+                {{
+                  overview?.updater.unitConfigured === false
+                    ? $t('page.manage.onlineUpdate.overview.notConfigured')
+                    : $t('page.manage.onlineUpdate.overview.standby')
+                }}
+              </NTag>
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
   </NCard>
 </template>
 

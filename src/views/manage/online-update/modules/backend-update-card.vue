@@ -255,36 +255,47 @@ const terminalView = computed(() => {
     <NDataTable
       size="small"
       class="mb-12px"
+      :single-line="false"
       :columns="planColumns"
       :data="planRows"
       :loading="precheckLoading"
       :row-key="(row: PlanRow) => row.index"
     />
 
-    <!-- 三个布尔选项 -->
-    <div class="mb-4px flex flex-col gap-4px">
-      <NCheckbox v-model:checked="fetchFirst" :disabled="Boolean(taskId)">
-        {{ $t('page.manage.onlineUpdate.back.optFetchFirst') }}
-      </NCheckbox>
-      <NCheckbox v-model:checked="keepLocalConfig" :disabled="Boolean(taskId)">
-        {{ $t('page.manage.onlineUpdate.back.optKeepLocalConfig') }}
-      </NCheckbox>
-      <NCheckbox v-model:checked="autoRollback" :disabled="Boolean(taskId)">
-        {{ $t('page.manage.onlineUpdate.back.optAutoRollback') }}
-      </NCheckbox>
+    <!-- 三个布尔选项：三列带边框小卡（对应原型 Grid 单元 + Toggle），窄屏单列 -->
+    <div class="mb-4px grid grid-cols-3 gap-16px lt-md:grid-cols-1">
+      <div
+        class="flex items-center gap-12px rd-16px b-1 b-solid b-[rgba(0,0,0,0.15)] dark:b-[rgba(255,255,255,0.15)] p-20px min-w-0"
+      >
+        <NSwitch v-model:value="fetchFirst" size="small" :disabled="Boolean(taskId)" />
+        <span class="text-14px lh-20px break-words">{{ $t('page.manage.onlineUpdate.back.optFetchFirst') }}</span>
+      </div>
+      <div
+        class="flex items-center gap-12px rd-16px b-1 b-solid b-[rgba(0,0,0,0.15)] dark:b-[rgba(255,255,255,0.15)] p-20px min-w-0"
+      >
+        <NSwitch v-model:value="keepLocalConfig" size="small" :disabled="Boolean(taskId)" />
+        <span class="text-14px lh-20px break-words">{{ $t('page.manage.onlineUpdate.back.optKeepLocalConfig') }}</span>
+      </div>
+      <div
+        class="flex items-center gap-12px rd-16px b-1 b-solid b-[rgba(0,0,0,0.15)] dark:b-[rgba(255,255,255,0.15)] p-20px min-w-0"
+      >
+        <NSwitch v-model:value="autoRollback" size="small" :disabled="Boolean(taskId)" />
+        <span class="text-14px lh-20px break-words">{{ $t('page.manage.onlineUpdate.back.optAutoRollback') }}</span>
+      </div>
     </div>
-    <div class="mb-12px text-12px text-gray-500">{{ $t('page.manage.onlineUpdate.back.optFetchHint') }}</div>
+    <div class="mb-12px text-12px op-60">{{ $t('page.manage.onlineUpdate.back.optFetchHint') }}</div>
 
     <!-- 预检 -->
     <div class="mb-8px flex items-center gap-12px">
       <NButton size="small" :loading="precheckLoading" @click="loadPrecheck">
         {{ $t('page.manage.onlineUpdate.back.recheck') }}
       </NButton>
-      <span class="text-12px text-gray-500">{{ $t('page.manage.onlineUpdate.back.rootCmdsHint') }}</span>
+      <span class="text-12px op-60">{{ $t('page.manage.onlineUpdate.back.rootCmdsHint') }}</span>
     </div>
     <NDataTable
       size="small"
       class="mb-12px"
+      :single-line="false"
       :columns="precheckColumns"
       :data="precheckRows"
       :loading="precheckLoading"
@@ -296,16 +307,25 @@ const terminalView = computed(() => {
       {{ taskId ? $t('page.manage.onlineUpdate.back.running') : $t('page.manage.onlineUpdate.back.run') }}
     </NButton>
 
-    <!-- 终态提示 -->
-    <NAlert v-if="terminalView" :type="terminalView.type" class="mt-12px" :title="terminalView.title">
-      {{ terminalView.body }}
-    </NAlert>
-
-    <!-- 进度（执行确认后） -->
-    <template v-if="taskId">
-      <div class="mt-12px text-14px font-medium">{{ $t('page.manage.onlineUpdate.back.progressTitle') }}</div>
-      <TaskProgress :task-id="taskId" @terminal="handleTerminal" />
-    </template>
+    <!-- 更新进度（执行确认后；更新卡内的内嵌子卡，对应原型 #back-progress 子节，终态提示也在其中） -->
+    <NCard
+      v-if="taskId || terminalView"
+      embedded
+      size="small"
+      :bordered="false"
+      class="mt-12px"
+      :title="$t('page.manage.onlineUpdate.back.progressTitle')"
+    >
+      <TaskProgress v-if="taskId" :task-id="taskId" @terminal="handleTerminal" />
+      <NAlert
+        v-if="terminalView"
+        :type="terminalView.type"
+        :class="taskId ? 'mt-12px' : ''"
+        :title="terminalView.title"
+      >
+        {{ terminalView.body }}
+      </NAlert>
+    </NCard>
 
     <!-- 二次确认弹窗 -->
     <ConfirmPasswordModal

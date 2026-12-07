@@ -864,7 +864,6 @@ const local: App.I18n.Schema = {
           backCommit: '当前 commit',
           omsService: 'oms 服务',
           updaterUnit: 'updater 单元',
-          updaterSha: 'sha256',
           running: '运行中（pm2 / serve :4000）',
           restarting: '重启中',
           notRunning: '未运行',
@@ -985,12 +984,6 @@ const local: App.I18n.Schema = {
           rbFailBody: '请联系管理员，SSH 到服务器以 hbs 用户按应急流程处理。',
           stalledTitle: 'updater 心跳丢失',
           stalledBody: '请联系管理员处理。'
-        },
-        status: {
-          pass: '通过',
-          warn: '警告',
-          fail: '失败',
-          missing: '缺失'
         },
         confirm: {
           title: '二次确认',

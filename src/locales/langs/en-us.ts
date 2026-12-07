@@ -870,7 +870,6 @@ const local: App.I18n.Schema = {
           backCommit: 'Current Commit',
           omsService: 'oms Service',
           updaterUnit: 'updater Unit',
-          updaterSha: 'sha256',
           running: 'Running (pm2 / serve :4000)',
           restarting: 'Restarting',
           notRunning: 'Not Running',
@@ -999,12 +998,6 @@ const local: App.I18n.Schema = {
             'Please contact the administrator to handle it on the server as user hbs following the emergency procedure.',
           stalledTitle: 'updater heartbeat lost',
           stalledBody: 'Please contact the administrator.'
-        },
-        status: {
-          pass: 'Pass',
-          warn: 'Warn',
-          fail: 'Fail',
-          missing: 'Missing'
         },
         confirm: {
           title: 'Confirmation',

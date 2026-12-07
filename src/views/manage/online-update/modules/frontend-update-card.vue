@@ -568,8 +568,8 @@ const precheckColumns: DataTableColumns<Api.OnlineUpdate.PrecheckItem> = [
   <NCard :title="$t('page.manage.onlineUpdate.front.title')" :bordered="false" size="small" class="card-wrapper">
     <!-- 选择区 -->
     <NRadioGroup v-model:value="source" class="mb-8px" :disabled="Boolean(taskId)">
-      <NRadio value="folder">{{ $t('page.manage.onlineUpdate.front.sourceFolder') }}</NRadio>
-      <NRadio value="zip">{{ $t('page.manage.onlineUpdate.front.sourceZip') }}</NRadio>
+      <NRadioButton value="folder">{{ $t('page.manage.onlineUpdate.front.sourceFolder') }}</NRadioButton>
+      <NRadioButton value="zip">{{ $t('page.manage.onlineUpdate.front.sourceZip') }}</NRadioButton>
     </NRadioGroup>
     <div
       class="flex flex-col items-center justify-center gap-8px rounded-6px border border-dashed border-gray-300 p-24px dark:border-gray-600"
@@ -586,7 +586,10 @@ const precheckColumns: DataTableColumns<Api.OnlineUpdate.PrecheckItem> = [
             : $t('page.manage.onlineUpdate.front.sourceFolder')
         }}
       </NButton>
-      <NCheckbox v-model:checked="ignoreMap">{{ $t('page.manage.onlineUpdate.front.ignoreMap') }}</NCheckbox>
+      <div class="mt-4px flex items-center gap-8px">
+        <NSwitch v-model:value="ignoreMap" size="small" :disabled="Boolean(taskId)" />
+        <span class="text-13px op-70">{{ $t('page.manage.onlineUpdate.front.ignoreMap') }}</span>
+      </div>
     </div>
     <input ref="zipInputRef" type="file" accept=".zip,application/zip" hidden @change="onPickFiles" />
     <input ref="folderInputRef" type="file" webkitdirectory hidden multiple @change="onPickFiles" />
@@ -597,12 +600,15 @@ const precheckColumns: DataTableColumns<Api.OnlineUpdate.PrecheckItem> = [
     </NAlert>
     <NAlert v-if="limitsText" type="error" class="mt-8px">{{ limitsText }}</NAlert>
 
-    <!-- 进度：压缩 / sha256 / 分片上传 -->
+    <!-- 进度：压缩 / sha256 / 分片上传（8px 高、圆角 4、无内置指示器，说明文字在右侧） -->
     <div v-if="pickedEntries.length" class="mt-12px flex flex-col gap-8px">
       <div class="flex items-center gap-8px">
         <span class="w-110px shrink-0 text-13px">{{ $t('page.manage.onlineUpdate.front.compress') }}</span>
         <NProgress
           type="line"
+          :height="8"
+          :border-radius="4"
+          :show-indicator="false"
           :percentage="compressStage.pct"
           :status="compressStage.status === 'done' ? 'success' : 'default'"
           class="flex-1"
@@ -624,6 +630,9 @@ const precheckColumns: DataTableColumns<Api.OnlineUpdate.PrecheckItem> = [
         <span class="w-110px shrink-0 text-13px">{{ $t('page.manage.onlineUpdate.front.sha256') }}</span>
         <NProgress
           type="line"
+          :height="8"
+          :border-radius="4"
+          :show-indicator="false"
           :percentage="hashStage.pct"
           :status="hashStage.status === 'done' ? 'success' : 'default'"
           class="flex-1"
@@ -640,6 +649,9 @@ const precheckColumns: DataTableColumns<Api.OnlineUpdate.PrecheckItem> = [
         <span class="w-110px shrink-0 text-13px">{{ $t('page.manage.onlineUpdate.front.upload') }}</span>
         <NProgress
           type="line"
+          :height="8"
+          :border-radius="4"
+          :show-indicator="false"
           :percentage="uploadStage.pct"
           :status="uploadStage.status === 'done' ? 'success' : uploadStage.status === 'paused' ? 'error' : 'default'"
           class="flex-1"
@@ -659,6 +671,7 @@ const precheckColumns: DataTableColumns<Api.OnlineUpdate.PrecheckItem> = [
       v-if="precheck"
       size="small"
       class="mt-12px"
+      :single-line="false"
       :columns="precheckColumns"
       :data="precheck.checks"
       :row-key="(row: Api.OnlineUpdate.PrecheckItem) => row.key"
@@ -674,11 +687,17 @@ const precheckColumns: DataTableColumns<Api.OnlineUpdate.PrecheckItem> = [
       </NButton>
     </div>
 
-    <!-- 发布进度（发布确认后） -->
-    <template v-if="taskId">
-      <div class="mt-12px text-14px font-medium">{{ $t('page.manage.onlineUpdate.front.progressTitle') }}</div>
+    <!-- 发布进度（发布确认后；更新卡内的内嵌子卡，对应原型 #front-progress 子节） -->
+    <NCard
+      v-if="taskId"
+      embedded
+      size="small"
+      :bordered="false"
+      class="mt-12px"
+      :title="$t('page.manage.onlineUpdate.front.progressTitle')"
+    >
       <TaskProgress :task-id="taskId" @terminal="(phase, task) => emit('terminal', phase, task)" />
-    </template>
+    </NCard>
   </NCard>
 </template>
 

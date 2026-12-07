@@ -8,6 +8,7 @@ import ConfirmPasswordModal from './modules/confirm-password-modal.vue';
 import FrontendUpdateCard from './modules/frontend-update-card.vue';
 import StatusOverview from './modules/status-overview.vue';
 import TaskHistory from './modules/task-history.vue';
+import { useOnlineUpdateThemeOverrides } from './modules/theme-overrides';
 
 defineOptions({ name: 'ManageOnlineUpdate' });
 
@@ -79,35 +80,40 @@ async function handleConfirmPublish(password: string) {
 function handleAnyTerminal() {
   loadOverview();
 }
+
+// 页面局部主题覆盖（仅本页生效，不改全站主题）
+const themeOverrides = useOnlineUpdateThemeOverrides();
 </script>
 
 <template>
-  <div class="min-h-500px flex-col-stretch gap-16px overflow-y-auto overflow-x-hidden">
-    <template v-if="isSuper">
-      <StatusOverview :overview="overview" />
-      <FrontendUpdateCard
-        :overview="overview"
-        :task-id="frontendTaskId"
-        @publish="openPublishConfirm"
-        @terminal="handleAnyTerminal"
-      />
-      <BackendUpdateCard :overview="overview" @terminal="handleAnyTerminal" />
-      <TaskHistory :overview="overview" @terminal="handleAnyTerminal" />
+  <NConfigProvider :theme-overrides="themeOverrides" class="online-update-page">
+    <div class="min-h-500px flex-col-stretch gap-16px overflow-y-auto overflow-x-hidden">
+      <template v-if="isSuper">
+        <StatusOverview :overview="overview" />
+        <FrontendUpdateCard
+          :overview="overview"
+          :task-id="frontendTaskId"
+          @publish="openPublishConfirm"
+          @terminal="handleAnyTerminal"
+        />
+        <BackendUpdateCard :overview="overview" @terminal="handleAnyTerminal" />
+        <TaskHistory :overview="overview" @terminal="handleAnyTerminal" />
 
-      <!-- 前端发布二次确认 -->
-      <ConfirmPasswordModal
-        v-model:show="publishConfirmShow"
-        :body="$t('page.manage.onlineUpdate.confirm.frontBody')"
-        :ok-text="$t('page.manage.onlineUpdate.confirm.frontOk')"
-        :error="publishError"
-        :loading="publishLoading"
-        @confirm="handleConfirmPublish"
-      />
-    </template>
-    <NCard v-else :bordered="false" class="card-wrapper">
-      <NEmpty class="mt-48px mb-48px" :description="$t('page.manage.onlineUpdate.empty.noAuth')" />
-    </NCard>
-  </div>
+        <!-- 前端发布二次确认 -->
+        <ConfirmPasswordModal
+          v-model:show="publishConfirmShow"
+          :body="$t('page.manage.onlineUpdate.confirm.frontBody')"
+          :ok-text="$t('page.manage.onlineUpdate.confirm.frontOk')"
+          :error="publishError"
+          :loading="publishLoading"
+          @confirm="handleConfirmPublish"
+        />
+      </template>
+      <NCard v-else :bordered="false" class="card-wrapper">
+        <NEmpty class="mt-48px mb-48px" :description="$t('page.manage.onlineUpdate.empty.noAuth')" />
+      </NCard>
+    </div>
+  </NConfigProvider>
 </template>
 
 <style scoped></style>
