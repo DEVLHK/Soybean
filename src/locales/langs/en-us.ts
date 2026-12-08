@@ -692,6 +692,191 @@ const local: App.I18n.Schema = {
         connectStep3Title: 'Refresh regularly',
         connectStep3:
           'Refresh on each workday. Use the filters for project, module, severity, assignee and date range in stand-ups.'
+      },
+      projectPlan: {
+        title: 'Project Plan',
+        common: {
+          cancel: 'Cancel',
+          save: 'Save',
+          delete: 'Delete',
+          edit: 'Edit',
+          confirm: 'Confirm',
+          confirmDelete: 'Confirm Delete',
+          done: 'Done',
+          retry: 'Retry'
+        },
+        view: { table: 'Plan Table', gantt: 'Gantt', kanban: 'Kanban' },
+        zoom: { day: 'Day', week: 'Week', month: 'Month', quarter: 'Quarter', year: 'Year' },
+        filter: { project: 'Project', plan: 'Plan', milestone: 'Milestone', owner: 'Owner', all: 'All' },
+        metric: {
+          milestones: 'Milestones',
+          tasks: 'Tasks',
+          done: 'Done / Total',
+          est: 'Est. Hours',
+          actual: 'Actual Hours',
+          variance: 'Variance',
+          overdue: 'Overdue'
+        },
+        toggle: { strictDependency: 'Strict Dependency', strictAdminOnly: 'Admin only' },
+        baseline: {
+          select: 'Compare Baseline',
+          none: 'No baseline',
+          overlay: 'Overlay baseline',
+          save: 'Save as baseline',
+          namePlaceholder: 'Baseline name (optional)',
+          saved: 'Baseline {label} {name} saved'
+        },
+        action: {
+          addPlan: 'New Plan',
+          renamePlan: 'Rename',
+          deletePlan: 'Delete Plan',
+          addMilestone: 'Add Milestone',
+          addTask: 'Add Task',
+          export: 'Export Excel'
+        },
+        override: {
+          title: 'Admin Override',
+          reason: 'Override Reason',
+          confirm: 'Confirm Override',
+          hint: 'The reason will be recorded in the audit log',
+          actionText: 'Change {code} from "{from}" to "{to}"',
+          success: 'Changed (admin override)'
+        },
+        log: { title: 'Status Changes', empty: 'No status changes yet', overrideTag: 'Override' },
+        worklog: {
+          title: 'Worklog',
+          add: 'Add',
+          date: 'Date',
+          hours: 'Hours (h)',
+          note: 'Note',
+          empty: 'No worklog records',
+          saved: 'Worklog saved',
+          deleteConfirm: 'Delete this worklog record?'
+        },
+        compare: {
+          title: 'Baseline Compare',
+          titleSuffix: 'vs baseline',
+          kind: 'Kind',
+          code: 'Code',
+          name: 'Name',
+          bStart: 'Baseline Start',
+          cStart: 'Current Start',
+          dStart: 'Start Offset',
+          bEnd: 'Baseline End',
+          cEnd: 'Current End',
+          dEnd: 'End Offset',
+          bEst: 'Baseline Est.',
+          cEst: 'Current Est.',
+          dEst: 'Est. Change',
+          actual: 'Current Actual',
+          new: 'Added',
+          removed: 'Removed',
+          changed: 'Changed',
+          same: 'Same',
+          summary: 'Added {added} · Removed {removed} · Changed {changed} · Same {same}',
+          dayUnit: 'd'
+        },
+        status: {
+          wait: 'Not Started',
+          doing: 'In Progress',
+          pause: 'Paused',
+          done: 'Pending Review',
+          closed: 'Completed',
+          cancel: 'Cancelled'
+        },
+        msStatus: { pending: 'Not Started', active: 'In Progress', achieved: 'Achieved', delayed: 'Delayed' },
+        refStatus: {
+          allDone: 'All tasks done',
+          allCancel: 'All tasks cancelled',
+          partial: 'Tasks in progress',
+          notStarted: 'Tasks not started'
+        },
+        empty: {
+          noProject: 'No available projects',
+          noPlan: 'No plan in this project yet',
+          pickPlan: 'Please select a plan first',
+          noMembers: 'No team members in this project; cannot assign an owner',
+          noMilestone: 'No milestones yet; add one first',
+          noTask: 'No tasks',
+          noMatch: 'No data under current filters'
+        },
+        rule: {
+          badFlow: '"{from}" cannot change to "{to}" directly',
+          depBlocked: 'Predecessor not done: {tasks}; cannot start yet',
+          linkedProgress: 'Progress linked to ',
+          linkedStatus: 'Status linked to "{status}"',
+          formIncomplete: 'Please complete the task form',
+          deleteTaskHint: 'Deleting will clean up predecessors referencing it and its worklogs'
+        },
+        table: {
+          item: 'Milestone / Task',
+          milestone: 'Milestone',
+          owner: 'Owner',
+          start: 'Start',
+          end: 'End',
+          hours: 'Actual / Est. (Var.)',
+          progress: 'Progress',
+          status: 'Status',
+          priority: 'Priority',
+          preds: 'Predecessors',
+          overdue: 'Overdue',
+          actions: 'Actions'
+        },
+        ms: {
+          dueDate: 'Due Date',
+          deleteConfirm: 'Delete this milestone?',
+          deleteCascade:
+            'This will also delete {count} tasks under it with their worklogs and dependencies; unrecoverable'
+        },
+        plan: {
+          deleteConfirm:
+            'All milestones, tasks, worklogs, baselines and logs under this plan will be deleted; unrecoverable',
+          namePlaceholder: 'Enter plan name'
+        },
+        sheet: { tasks: 'Tasks', gantt: 'Gantt', compare: 'Baseline Compare', days: 'Days', progress: 'Progress %' },
+        gantt: {
+          today: 'Today',
+          hint: 'Drag bars to change dates; drag from an endpoint to another bar to create a predecessor; click a milestone row to edit',
+          baselineHint: 'The gray thin bars show the selected baseline schedule'
+        },
+        overdue: { yes: 'Overdue' },
+        err: {
+          generic: 'Operation failed, please retry',
+          loadFail: 'Failed to load data',
+          E7001: 'No permission for this operation',
+          E7002: 'Invalid parameters',
+          E7003: 'Data was modified by someone else, please refresh and retry',
+          E7004: 'Record does not exist or was deleted',
+          E7101: 'Cannot change to that status directly',
+          E7102: 'Predecessor not done; cannot start yet',
+          E7103: 'Please enter the override reason',
+          E7104: 'Dependency creates a cycle or crosses plans',
+          E7105: 'Milestone still has tasks; confirm cascade delete',
+          E7106: 'End date cannot be earlier than start date',
+          E7201: 'Invalid worklog hours',
+          E7202: 'No permission for this worklog record'
+        },
+        export: {
+          noData: 'No data to export under current filters',
+          success: 'Excel exported',
+          fail: 'Export failed; please retry or try another browser',
+          date: 'Exported at ',
+          filterLabel: 'Filter: ',
+          zoomLabel: 'Gantt zoom: ',
+          tooManyColumns: 'Too many columns at this zoom; week/month recommended'
+        },
+        form: {
+          name: 'Task Name',
+          nameRequired: 'Please enter the task name',
+          milestone: 'Milestone',
+          owner: 'Owner',
+          dates: 'Start / End',
+          estHours: 'Est. Hours (h)',
+          progress: 'Progress (%)',
+          status: 'Status',
+          preds: 'Predecessors',
+          priority: 'Priority'
+        }
       }
     },
     scheduleManage: {

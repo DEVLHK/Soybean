@@ -731,6 +731,173 @@ declare namespace App {
             connectStep3Title: string;
             connectStep3: string;
           };
+          projectPlan: {
+            title: string;
+            common: {
+              cancel: string;
+              save: string;
+              delete: string;
+              edit: string;
+              confirm: string;
+              confirmDelete: string;
+              done: string;
+              retry: string;
+            };
+            view: { table: string; gantt: string; kanban: string };
+            zoom: { day: string; week: string; month: string; quarter: string; year: string };
+            filter: { project: string; plan: string; milestone: string; owner: string; all: string };
+            metric: {
+              milestones: string;
+              tasks: string;
+              done: string;
+              est: string;
+              actual: string;
+              variance: string;
+              overdue: string;
+            };
+            toggle: { strictDependency: string; strictAdminOnly: string };
+            baseline: {
+              select: string;
+              none: string;
+              overlay: string;
+              save: string;
+              namePlaceholder: string;
+              saved: string;
+            };
+            action: {
+              addPlan: string;
+              renamePlan: string;
+              deletePlan: string;
+              addMilestone: string;
+              addTask: string;
+              export: string;
+            };
+            override: {
+              title: string;
+              reason: string;
+              confirm: string;
+              hint: string;
+              actionText: string;
+              success: string;
+            };
+            log: { title: string; empty: string; overrideTag: string };
+            worklog: {
+              title: string;
+              add: string;
+              date: string;
+              hours: string;
+              note: string;
+              empty: string;
+              saved: string;
+              deleteConfirm: string;
+            };
+            compare: {
+              title: string;
+              titleSuffix: string;
+              kind: string;
+              code: string;
+              name: string;
+              bStart: string;
+              cStart: string;
+              dStart: string;
+              bEnd: string;
+              cEnd: string;
+              dEnd: string;
+              bEst: string;
+              cEst: string;
+              dEst: string;
+              actual: string;
+              new: string;
+              removed: string;
+              changed: string;
+              same: string;
+              summary: string;
+              dayUnit: string;
+            };
+            status: {
+              wait: string;
+              doing: string;
+              pause: string;
+              done: string;
+              closed: string;
+              cancel: string;
+            };
+            msStatus: { pending: string; active: string; achieved: string; delayed: string };
+            refStatus: { allDone: string; allCancel: string; partial: string; notStarted: string };
+            empty: {
+              noProject: string;
+              noPlan: string;
+              pickPlan: string;
+              noMembers: string;
+              noMilestone: string;
+              noTask: string;
+              noMatch: string;
+            };
+            rule: {
+              badFlow: string;
+              depBlocked: string;
+              linkedProgress: string;
+              linkedStatus: string;
+              formIncomplete: string;
+              deleteTaskHint: string;
+            };
+            table: {
+              item: string;
+              milestone: string;
+              owner: string;
+              start: string;
+              end: string;
+              hours: string;
+              progress: string;
+              status: string;
+              priority: string;
+              preds: string;
+              overdue: string;
+              actions: string;
+            };
+            ms: { dueDate: string; deleteConfirm: string; deleteCascade: string };
+            plan: { deleteConfirm: string; namePlaceholder: string };
+            sheet: { tasks: string; gantt: string; compare: string; days: string; progress: string };
+            gantt: { today: string; hint: string; baselineHint: string };
+            overdue: { yes: string };
+            err: {
+              generic: string;
+              loadFail: string;
+              E7001: string;
+              E7002: string;
+              E7003: string;
+              E7004: string;
+              E7101: string;
+              E7102: string;
+              E7103: string;
+              E7104: string;
+              E7105: string;
+              E7106: string;
+              E7201: string;
+              E7202: string;
+            };
+            export: {
+              noData: string;
+              success: string;
+              fail: string;
+              date: string;
+              filterLabel: string;
+              zoomLabel: string;
+              tooManyColumns: string;
+            };
+            form: {
+              name: string;
+              nameRequired: string;
+              milestone: string;
+              owner: string;
+              dates: string;
+              estHours: string;
+              progress: string;
+              status: string;
+              preds: string;
+              priority: string;
+            };
+          };
         };
         scheduleManage: {
           schedulerJob: {

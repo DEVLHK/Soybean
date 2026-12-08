@@ -686,6 +686,189 @@ const local: App.I18n.Schema = {
           '将 VITE_BUG_DASHBOARD_USE_MOCK 设为 N，用后端快照替换 mock。本页只做展示和生成催办文案，不要调用指派、审阅等写接口。',
         connectStep3Title: '定时刷新',
         connectStep3: '建议每个工作日更新一次，用顶部筛选看项目、模块、严重程度、责任人和日期范围，直接用于站会跟进。'
+      },
+      projectPlan: {
+        title: '项目主计划',
+        common: {
+          cancel: '取消',
+          save: '保存',
+          delete: '删除',
+          edit: '编辑',
+          confirm: '确认',
+          confirmDelete: '确认删除',
+          done: '操作成功',
+          retry: '重试'
+        },
+        view: { table: '计划表', gantt: '甘特图', kanban: '看板' },
+        zoom: { day: '天', week: '周', month: '月', quarter: '季', year: '年' },
+        filter: { project: '项目', plan: '计划', milestone: '里程碑', owner: '负责人', all: '全部' },
+        metric: {
+          milestones: '里程碑',
+          tasks: '任务',
+          done: '已完成 / 总数',
+          est: '预估工时',
+          actual: '实际工时',
+          variance: '偏差',
+          overdue: '超期'
+        },
+        toggle: { strictDependency: '严格依赖', strictAdminOnly: '仅管理员可修改' },
+        baseline: {
+          select: '对比基线',
+          none: '不对比基线',
+          overlay: '叠加基线',
+          save: '保存为基线版本',
+          namePlaceholder: '基线名称（可选）',
+          saved: '已保存基线 {label} {name}'
+        },
+        action: {
+          addPlan: '新建计划',
+          renamePlan: '重命名',
+          deletePlan: '删除计划',
+          addMilestone: '添加里程碑',
+          addTask: '添加任务',
+          export: '导出 Excel'
+        },
+        override: {
+          title: '管理员越权操作',
+          reason: '越权原因',
+          confirm: '确认越权',
+          hint: '原因将写入操作日志',
+          actionText: '将把 {code} 从「{from}」改为「{to}」',
+          success: '已变更（管理员越权）'
+        },
+        log: { title: '状态变更记录', empty: '暂无状态变更记录', overrideTag: '越权' },
+        worklog: {
+          title: '工时登记',
+          add: '登记',
+          date: '日期',
+          hours: '工时（h）',
+          note: '说明',
+          empty: '暂无工时记录',
+          saved: '已保存工时记录',
+          deleteConfirm: '确定删除这条工时记录吗？'
+        },
+        compare: {
+          title: '基线对比',
+          titleSuffix: '对比基线',
+          kind: '类型',
+          code: '编号',
+          name: '名称',
+          bStart: '基线开始',
+          cStart: '当前开始',
+          dStart: '开始偏移',
+          bEnd: '基线结束',
+          cEnd: '当前结束',
+          dEnd: '结束偏移',
+          bEst: '基线预估',
+          cEst: '当前预估',
+          dEst: '预估变化',
+          actual: '当前实际',
+          new: '新增',
+          removed: '删除',
+          changed: '变更',
+          same: '未变',
+          summary: '新增 {added} · 删除 {removed} · 变更 {changed} · 未变 {same}',
+          dayUnit: '天'
+        },
+        status: {
+          wait: '未开始',
+          doing: '进行中',
+          pause: '已暂停',
+          done: '待验收',
+          closed: '已完成',
+          cancel: '已取消'
+        },
+        msStatus: { pending: '未开始', active: '进行中', achieved: '已达成', delayed: '延期' },
+        refStatus: {
+          allDone: '任务全部完成',
+          allCancel: '任务全部取消',
+          partial: '任务进行中',
+          notStarted: '任务未开始'
+        },
+        empty: {
+          noProject: '还没有可用项目',
+          noPlan: '该项目还没有主计划',
+          pickPlan: '请先选择一份计划',
+          noMembers: '该项目暂无团队成员，无法指定负责人',
+          noMilestone: '还没有里程碑，先添加一个里程碑',
+          noTask: '暂无任务',
+          noMatch: '当前筛选下没有数据'
+        },
+        rule: {
+          badFlow: '「{from}」不能直接变为「{to}」',
+          depBlocked: '前置任务未完成：{tasks}，暂不能开始',
+          linkedProgress: '进度联动为 ',
+          linkedStatus: '状态联动为「{status}」',
+          formIncomplete: '请完整填写任务信息',
+          deleteTaskHint: '删除后将清理其他任务对它的前置引用及其工时记录'
+        },
+        table: {
+          item: '里程碑 / 任务',
+          milestone: '里程碑',
+          owner: '负责人',
+          start: '开始',
+          end: '结束',
+          hours: '实际 / 预估（偏差）',
+          progress: '进度',
+          status: '状态',
+          priority: '优先级',
+          preds: '前置任务',
+          overdue: '超期',
+          actions: '操作'
+        },
+        ms: {
+          dueDate: '截止日期',
+          deleteConfirm: '确定删除该里程碑吗？',
+          deleteCascade: '将同时删除其下 {count} 个任务及其工时、依赖，且不可恢复'
+        },
+        plan: {
+          deleteConfirm: '将删除该计划下的全部里程碑、任务、工时、基线与日志，且不可恢复',
+          namePlaceholder: '请填写计划名称'
+        },
+        sheet: { tasks: '任务清单', gantt: '甘特图', compare: '基线对比', days: '工期', progress: '进度%' },
+        gantt: {
+          today: '今天',
+          hint: '拖动条形可改日期；从条形端点拖到另一条形可建立前置关系；点击里程碑行可编辑',
+          baselineHint: '灰色细条为所选基线版本的计划起止'
+        },
+        overdue: { yes: '超期' },
+        err: {
+          generic: '操作失败，请重试',
+          loadFail: '数据加载失败',
+          E7001: '无权限执行该操作',
+          E7002: '参数不合法',
+          E7003: '数据已被他人修改，请刷新后重试',
+          E7004: '记录不存在或已被删除',
+          E7101: '当前状态不能直接变为该状态',
+          E7102: '前置任务未完成，暂不能开始',
+          E7103: '请填写越权原因',
+          E7104: '前置关系存在循环或跨计划',
+          E7105: '该里程碑下仍有任务，请确认级联删除',
+          E7106: '结束日期不能早于开始日期',
+          E7201: '工时不合法',
+          E7202: '无权操作该工时记录'
+        },
+        export: {
+          noData: '当前筛选下没有可导出的数据',
+          success: '已导出 Excel',
+          fail: '导出失败，请重试或更换浏览器',
+          date: '导出日期 ',
+          filterLabel: '筛选：',
+          zoomLabel: '甘特粒度：',
+          tooManyColumns: '当前粒度列数过多，建议改用周/月粒度'
+        },
+        form: {
+          name: '任务名称',
+          nameRequired: '请填写任务名称',
+          milestone: '所属里程碑',
+          owner: '负责人',
+          dates: '开始 / 结束',
+          estHours: '预估工时（h）',
+          progress: '进度（%）',
+          status: '状态',
+          preds: '前置任务',
+          priority: '优先级'
+        }
       }
     },
     scheduleManage: {
