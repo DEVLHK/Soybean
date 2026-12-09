@@ -703,7 +703,10 @@ const local: App.I18n.Schema = {
           confirm: 'Confirm',
           confirmDelete: 'Confirm Delete',
           done: 'Done',
-          retry: 'Retry'
+          retry: 'Retry',
+          filterBar: 'Filters & Toolbar',
+          collapse: 'Collapse',
+          expand: 'Expand'
         },
         view: { table: 'Plan Table', gantt: 'Gantt', kanban: 'Kanban' },
         zoom: { day: 'Day', week: 'Week', month: 'Month', quarter: 'Quarter', year: 'Year' },
@@ -732,7 +735,9 @@ const local: App.I18n.Schema = {
           deletePlan: 'Delete Plan',
           addMilestone: 'Add Milestone',
           addTask: 'Add Task',
-          export: 'Export Excel'
+          export: 'Export Excel',
+          fullscreen: 'Fullscreen',
+          exitFullscreen: 'Exit Fullscreen'
         },
         override: {
           title: 'Admin Override',

@@ -6,7 +6,7 @@ import dayjs from 'dayjs';
 import type { Gantt, ZoomLevel as DhtmlxZoomLevel } from 'dhtmlx-gantt';
 import { OVERDUE_COLORS, STATUS_COLORS } from './constants';
 import type { ZoomLevel } from './constants';
-import { taskCode } from './rules';
+import { compareTaskSchedule, taskCode } from './rules';
 
 type Task = Api.ProjectPlan.Task;
 type Milestone = Api.ProjectPlan.Milestone;
@@ -82,7 +82,10 @@ export function buildGanttData(
     });
   }
 
-  for (const t of tasks) {
+  // 任务行与计划表同一排序规则：开始时间 → 结束时间 → 任务编号
+  const sortedTasks = [...tasks].sort(compareTaskSchedule);
+
+  for (const t of sortedTasks) {
     const [light, dark] = barColors(t, isOverdue(t));
     data.push({
       id: `t-${t.taskId}`,

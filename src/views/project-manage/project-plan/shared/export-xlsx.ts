@@ -17,6 +17,7 @@ import {
   TODAY_HEADER_BG
 } from './constants';
 import type { ZoomLevel } from './constants';
+import { compareTaskSchedule } from './rules';
 
 type Task = Api.ProjectPlan.Task;
 type Milestone = Api.ProjectPlan.Milestone;
@@ -205,7 +206,8 @@ export async function exportPlanXlsx(input: ExportInput): Promise<ExportResult> 
 
     let r = 3;
     for (const ms of input.milestones) {
-      const list = input.tasks.filter(t => t.milestoneId === ms.milestoneId);
+      // 与计划表一致：组内按开始时间 → 结束时间 → 任务编号排序
+      const list = input.tasks.filter(t => t.milestoneId === ms.milestoneId).sort(compareTaskSchedule);
       const s = input.summaryOf(ms.milestoneId);
       // 里程碑汇总行（浅灰底加粗）
       const msStart = list.length ? list.map(t => t.startDate).sort()[0] : ms.dueDate;
@@ -337,7 +339,8 @@ export async function exportPlanXlsx(input: ExportInput): Promise<ExportResult> 
 
     let r = 3;
     for (const ms of input.milestones) {
-      const list = input.tasks.filter(t => t.milestoneId === ms.milestoneId);
+      // 与计划表一致：组内按开始时间 → 结束时间 → 任务编号排序
+      const list = input.tasks.filter(t => t.milestoneId === ms.milestoneId).sort(compareTaskSchedule);
       // 里程碑行：行首 ◆，截止日桶橙底 ◆
       const dueIdx = bucketIndexOf(buckets, ms.dueDate);
       const cells: (string | null)[] = [`◆ ${ms.name}`, '—', msStatusTextOf(ms.status), ...buckets.map(() => null)];
@@ -568,7 +571,9 @@ function diffDays(start: string, end: string): number {
 }
 
 function dateVal(dateStr: string): Date {
-  return dayjs(dateStr).startOf('day').toDate();
+  // ExcelJS 按绝对毫秒换算 Excel 序列号（Math.round）：本地零点在东八区 = UTC 前一天 16:00，会差一天。
+  // 用正午 12:00 构造，任何时区 ±12h 内不跨日
+  return dayjs(dateStr).startOf('day').add(12, 'hour').toDate();
 }
 
 /** i18n 在 shared 里用 $t 的封装（运行时取当前语言） */

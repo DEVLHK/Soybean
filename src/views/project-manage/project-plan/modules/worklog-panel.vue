@@ -17,9 +17,6 @@ const store = useProjectPlanStore();
 
 const logs = computed(() => store.worklogsByTask[props.taskId] ?? []);
 
-const actualHours = computed(() => logs.value.reduce((s, w) => s + (w.hours ?? 0), 0));
-const variance = computed(() => actualHours.value - props.estHours);
-
 const editing = ref<Api.ProjectPlan.Worklog | null>(null);
 const submitLoading = ref(false);
 const form = reactive({
@@ -92,17 +89,6 @@ async function remove(log: Api.ProjectPlan.Worklog) {
 
 <template>
   <div class="flex flex-col gap-12px">
-    <div class="text-13px">
-      {{ $t('page.projectManage.projectPlan.metric.est') }} {{ estHours.toFixed(1) }}h ·
-      {{ $t('page.projectManage.projectPlan.metric.actual') }}
-      <span :class="variance > 0 ? 'text-error font-600' : ''">{{ actualHours.toFixed(1) }}h</span>
-      ·
-      {{ $t('page.projectManage.projectPlan.metric.variance') }}
-      <span :class="variance > 0 ? 'text-error font-600' : ''">
-        {{ variance > 0 ? '+' : '' }}{{ variance.toFixed(1) }}h
-      </span>
-    </div>
-
     <!-- 登记 / 修改表单 -->
     <div class="flex flex-wrap items-center gap-8px">
       <NDatePicker

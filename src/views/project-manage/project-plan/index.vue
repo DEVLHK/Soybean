@@ -55,8 +55,34 @@ onMounted(() => {
   } catch {
     // ignore
   }
+  document.addEventListener('fullscreenchange', onFullscreenChange);
   void init();
 });
+
+// ---------- 工具栏与指标条共用折叠 ----------
+const filterCollapsed = ref(false);
+
+// ---------- 视图卡片全屏（浏览器 Fullscreen API：仅当前视图卡片进入全屏，其余内容天然屏外） ----------
+const viewCardRef = ref<{ $el: HTMLElement } | null>(null);
+const isFullscreen = ref(false);
+
+function onFullscreenChange() {
+  isFullscreen.value = Boolean(document.fullscreenElement);
+}
+
+async function toggleViewFullscreen() {
+  const el = viewCardRef.value?.$el;
+  if (!el) return;
+  try {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen();
+    } else {
+      await el.requestFullscreen();
+    }
+  } catch {
+    // 用户拒绝或环境不支持时静默
+  }
+}
 
 function retryInit() {
   void init();
@@ -288,11 +314,16 @@ void onPlanSelectError;
 
 onBeforeUnmount(() => {
   // 甘特实例清理在子组件内完成
+  document.removeEventListener('fullscreenchange', onFullscreenChange);
+  // 若在全屏中离开页面，主动退出，避免残留全屏状态
+  if (document.fullscreenElement) {
+    void document.exitFullscreen();
+  }
 });
 </script>
 
 <template>
-  <div class="flex-col-stretch gap-16px overflow-y-auto overflow-x-hidden">
+  <div class="h-full min-h-500px flex-col-stretch gap-16px overflow-y-auto overflow-x-hidden">
     <NResult v-if="initFailed" status="error" :title="$t('page.projectManage.projectPlan.err.loadFail')">
       <template #footer>
         <NButton type="primary" @click="retryInit">{{ $t('page.projectManage.projectPlan.common.retry') }}</NButton>
@@ -300,27 +331,58 @@ onBeforeUnmount(() => {
     </NResult>
 
     <template v-else>
-      <!-- 工具栏（含项目/计划选择） -->
+      <!-- 工具栏（含项目/计划选择；与指标条共用一个折叠开关） -->
       <NCard :bordered="false" size="small" class="card-wrapper">
-        <PlanToolbar
-          @new-plan="showNewPlanModal = true"
-          @rename-plan="openRenamePlan"
-          @delete-plan="confirmDeletePlan"
-          @add-milestone="openAddMilestone"
-          @add-task="openAddTask"
-          @save-baseline="handleSaveBaseline"
-          @export="handleExport"
-        />
+        <template #header>
+          <div class="flex items-center justify-between">
+            <span class="text-14px font-500">{{ $t('page.projectManage.projectPlan.common.filterBar') }}</span>
+            <NButton size="tiny" quaternary @click="filterCollapsed = !filterCollapsed">
+              {{
+                filterCollapsed
+                  ? $t('page.projectManage.projectPlan.common.expand')
+                  : $t('page.projectManage.projectPlan.common.collapse')
+              }}
+            </NButton>
+          </div>
+        </template>
+        <div v-show="!filterCollapsed">
+          <PlanToolbar
+            @new-plan="showNewPlanModal = true"
+            @rename-plan="openRenamePlan"
+            @delete-plan="confirmDeletePlan"
+            @add-milestone="openAddMilestone"
+            @add-task="openAddTask"
+            @save-baseline="handleSaveBaseline"
+            @export="handleExport"
+          />
+        </div>
       </NCard>
 
       <template v-if="hasPlan">
-        <!-- 指标条 -->
-        <NCard :bordered="false" size="small" class="card-wrapper">
+        <!-- 指标条（随工具栏折叠块一并收起/展开） -->
+        <NCard v-show="!filterCollapsed" :bordered="false" size="small" class="card-wrapper">
           <PlanMetrics />
         </NCard>
 
-        <!-- 当前视图 -->
-        <NCard :bordered="false" size="small" class="card-wrapper">
+        <!-- 当前视图（可全屏：全屏时仅展示当前视图卡片，工具栏/指标条等天然在屏外） -->
+        <NCard
+          ref="viewCardRef"
+          :bordered="false"
+          size="small"
+          class="card-wrapper plan-view-card sm:flex-1 min-h-420px [&:fullscreen]:bg-container [&:fullscreen]:overflow-auto [&:fullscreen]:p-16px"
+        >
+          <template #header>
+            {{ $t(`page.projectManage.projectPlan.view.${store.viewMode}` as App.I18n.I18nKey) }}
+          </template>
+          <template #header-extra>
+            <NButton size="small" @click="toggleViewFullscreen">
+              {{
+                isFullscreen
+                  ? $t('page.projectManage.projectPlan.action.exitFullscreen')
+                  : $t('page.projectManage.projectPlan.action.fullscreen')
+              }}
+            </NButton>
+          </template>
           <PlanTableView
             v-if="store.viewMode === 'table'"
             @open-task="openTask"

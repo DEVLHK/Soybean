@@ -3,9 +3,10 @@ import { computed } from 'vue';
 import { NButton, NDropdown, NProgress, NTag } from 'naive-ui';
 import type { DataTableColumns, DropdownOption } from 'naive-ui';
 import { $t } from '@/locales';
+import { useAppStore } from '@/store/modules/app';
 import { useProjectPlanStore } from '@/store/modules/project-plan';
 import { MILESTONE_STATUS_ORDER, TASK_STATUS_ORDER } from '../shared/constants';
-import { canFlow, milestoneCode, summarizeMilestone, taskCode } from '../shared/rules';
+import { canFlow, compareTaskSchedule, milestoneCode, summarizeMilestone, taskCode } from '../shared/rules';
 import { msStatusText, statusText, useStatusFlow } from '../shared/use-status-flow';
 
 defineOptions({ name: 'PlanTableView' });
@@ -20,6 +21,7 @@ interface Emits {
 const emit = defineEmits<Emits>();
 
 const store = useProjectPlanStore();
+const appStore = useAppStore();
 const flow = useStatusFlow();
 
 function tagType(status: Api.ProjectPlan.TaskStatus) {
@@ -85,26 +87,14 @@ const rows = computed<PlanRow[]>(() => {
     if (!list.length) {
       result.push({ kind: 'empty', key: `m-${ms.milestoneId}-empty` });
     }
-    for (const t of list) {
+    // 组内任务排序：开始时间 → 结束时间 → 任务编号（与甘特/导出共用 compareTaskSchedule）
+    const sorted = [...list].sort(compareTaskSchedule);
+    for (const t of sorted) {
       result.push({ kind: 'task', key: `t-${t.taskId}`, task: t });
     }
   }
   return result;
 });
-
-function hoursCell(actual: number, est: number) {
-  const variance = actual - est;
-  return (
-    <span class={variance > 0 ? 'text-error font-600' : ''}>
-      {actual.toFixed(1)} / {est.toFixed(1)}（
-      <span class={variance > 0 ? 'text-error' : ''}>
-        {variance > 0 ? '+' : ''}
-        {variance.toFixed(1)}
-      </span>
-      ）
-    </span>
-  );
-}
 
 function onStatusPick(row: PlanRow, status: string) {
   const task = row.task;
@@ -154,7 +144,7 @@ const columns = computed<DataTableColumns<PlanRow>>(() => [
   {
     title: $t('page.projectManage.projectPlan.table.owner'),
     key: 'owner',
-    width: 100,
+    width: 150,
     render: row => <span>{row.kind === 'task' ? row.task!.ownerName || row.task!.ownerAccount : '—'}</span>
   },
   {
@@ -172,20 +162,6 @@ const columns = computed<DataTableColumns<PlanRow>>(() => [
     render: row => (
       <span>{row.kind === 'milestone' ? row.ms!.dueDate : row.kind === 'task' ? row.task!.endDate : '—'}</span>
     )
-  },
-  {
-    title: $t('page.projectManage.projectPlan.table.hours'),
-    key: 'hours',
-    width: 170,
-    render: row => {
-      if (row.kind === 'milestone' && row.summary) {
-        return hoursCell(row.summary.actualHours, row.summary.estHours);
-      }
-      if (row.kind === 'task') {
-        return hoursCell(row.task!.actualHours, row.task!.estHours);
-      }
-      return <span />;
-    }
   },
   {
     title: $t('page.projectManage.projectPlan.table.progress'),
@@ -331,11 +307,13 @@ function msSpan(row: PlanRow) {
   <NDataTable
     size="small"
     :single-line="false"
+    :flex-height="!appStore.isMobile"
     :scroll-x="1360"
     :columns="columns"
     :data="rows"
     :row-key="(row: PlanRow) => row.key"
     :row-class-name="rowClass"
+    class="sm:h-full"
   />
 </template>
 

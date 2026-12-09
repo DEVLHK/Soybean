@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { gantt } from 'dhtmlx-gantt';
 import type { GanttConfigOptions } from 'dhtmlx-gantt';
@@ -22,6 +22,8 @@ const { visibleTasks, visibleMilestones, zoom } = storeToRefs(store);
 
 const ganttRef = shallowRef<HTMLElement>();
 const ready = ref(false);
+/** 悬停浮标节点（initGantt 创建挂 body，卸载时移除） */
+const hoverTip = shallowRef<HTMLElement | null>(null);
 
 /**
  * 社区版只提供全局单例（getGanttInstance 产出的独立实例在 init 前缺少 addTaskLayer/ext.zoom 等模块，不可用）。
@@ -30,6 +32,25 @@ const ready = ref(false);
  */
 let activeEmit: ((e: 'open-task' | 'editMilestone', id: number) => void) | null = null;
 let eventsBound = false;
+let sizeObserver: ResizeObserver | null = null;
+
+/** tooltip 走 innerHTML，任务名转义防注入 */
+function escapeGanttHtml(text: string) {
+  return text.replace(/[&<>"']/g, ch => {
+    switch (ch) {
+      case '&':
+        return '&amp;';
+      case '<':
+        return '&lt;';
+      case '>':
+        return '&gt;';
+      case '"':
+        return '&quot;';
+      default:
+        return '&#39;';
+    }
+  });
+}
 
 function initGantt() {
   if (!ganttRef.value) return;
@@ -48,13 +69,36 @@ function initGantt() {
     details_on_dblclick: false,
     details_on_create: false,
     columns: [
-      { name: 'text', label: $t('page.projectManage.projectPlan.form.name'), tree: true, width: '*' },
-      { name: 'start_date', label: $t('page.projectManage.projectPlan.table.start'), align: 'center', width: 92 },
-      { name: 'end_date', label: $t('page.projectManage.projectPlan.table.end'), align: 'center', width: 92 }
+      // resize 列间拖拽调宽：GPL 构建实现存在（类型标 PRO 与实际不符）；末列无把手，宽度经网格右边界调整
+      {
+        name: 'text',
+        label: $t('page.projectManage.projectPlan.form.name'),
+        tree: true,
+        width: '*',
+        min_width: 120,
+        resize: true
+      },
+      {
+        name: 'start_date',
+        label: $t('page.projectManage.projectPlan.table.start'),
+        align: 'center',
+        width: 92,
+        min_width: 70,
+        resize: true
+      },
+      {
+        name: 'end_date',
+        label: $t('page.projectManage.projectPlan.table.end'),
+        align: 'center',
+        width: 92,
+        min_width: 70
+      }
     ]
   };
   Object.assign(gantt.config, config);
   gantt.i18n.setLocale('cn');
+  // 任务网格支持拖拽右边界手动调宽（GPL 运行时支持；类型声明缺失，同 drag_links 走 cast）
+  (gantt.config as Record<string, unknown>).grid_resize = true;
   // 拖连线（端点拖到另一条形建立前置）
   (gantt.config as Record<string, unknown>).drag_links = true;
   // 今日线：v10 社区版的 marker 插件（addMarker）是 PRO-only，改用今天列整列淡色竖带（GPL 模板 API）
@@ -64,12 +108,53 @@ function initGantt() {
     dayEnd.setDate(dayEnd.getDate() + 1);
     return date >= todayStart && date < dayEnd ? 'plan-gantt-today-cell' : '';
   };
+  // 悬停浮标：v10 社区版的 tooltip 模块是死代码（yn 无调用点），用原生 mousemove + 浮层自行实现
+  const fmtTip = gantt.date.date_to_str('%Y-%m-%d');
+  const tip = document.createElement('div');
+  tip.className = 'plan-gantt-hover-tip';
+  tip.style.display = 'none';
+  document.body.append(tip);
+  hoverTip.value = tip;
+
+  const showTip = (ev: MouseEvent) => {
+    const id = gantt.locate(ev);
+    if (!id || !gantt.isTaskExists(id)) {
+      tip.style.display = 'none';
+      return;
+    }
+    const task = gantt.getTask(id);
+    const start = typeof task.start_date === 'string' ? task.start_date : fmtTip(task.start_date);
+    const end = typeof task.end_date === 'string' ? task.end_date : fmtTip(task.end_date);
+    tip.innerHTML = `<b>${escapeGanttHtml(task.text)}</b><br/>${start} ~ ${end}`;
+    tip.style.display = 'block';
+    const x = Math.min(ev.clientX + 14, window.innerWidth - tip.offsetWidth - 8);
+    const y = Math.min(ev.clientY + 14, window.innerHeight - tip.offsetHeight - 8);
+    tip.style.left = `${Math.max(x, 8)}px`;
+    tip.style.top = `${Math.max(y, 8)}px`;
+  };
+  const hideTip = () => {
+    tip.style.display = 'none';
+  };
+
+  const box = ganttRef.value;
+  box?.addEventListener('mousemove', showTip);
+  box?.addEventListener('mouseleave', hideTip);
 
   // init 必须先行：v10 的 ext.zoom 等模块由 init 装配，init 前不存在（实测）
   gantt.init(ganttRef.value);
 
   gantt.ext.zoom.init({ levels: zoomLevels(gantt) });
   applyZoom(gantt, zoom.value);
+
+  // 容器尺寸变化（折叠工具卡/全屏/窗口缩放）时通知 dhtmlx 重排
+  if (box) {
+    sizeObserver = new ResizeObserver(() => {
+      if (ready.value) {
+        gantt.setSizes();
+      }
+    });
+    sizeObserver.observe(box);
+  }
 
   // 注：基线叠加（任务条下灰色细条）与今日线 marker（addMarker）在 v10 社区版均为 PRO-only，
   // 基线对比请使用「基线对比表」卡片；如需叠加需升级 PRO 版或换库。
@@ -183,13 +268,25 @@ function render() {
 watch([visibleTasks, visibleMilestones], render, { deep: true });
 watch(zoom, level => applyZoom(gantt, level));
 
+function onHostFullscreenChange() {
+  // 全屏/退出后容器尺寸变化，通知 dhtmlx 重排布局
+  if (!ready.value) return;
+  void nextTick().then(() => gantt.setSizes());
+}
+
 onMounted(() => {
   activeEmit = (e, id) => (e === 'open-task' ? emit('open-task', id) : emit('editMilestone', id));
+  document.addEventListener('fullscreenchange', onHostFullscreenChange);
   initGantt();
 });
 
 onBeforeUnmount(() => {
   // 单例跨挂载复用：只清数据与当日 marker，不 destructor（社区版单例销毁后不可复用）
+  document.removeEventListener('fullscreenchange', onHostFullscreenChange);
+  sizeObserver?.disconnect();
+  sizeObserver = null;
+  hoverTip.value?.remove();
+  hoverTip.value = null;
   activeEmit = null;
   ready.value = false;
   gantt.clearAll();
@@ -197,14 +294,51 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-4px">
+  <div class="h-full flex flex-col gap-4px">
     <div class="text-12px op-40">{{ $t('page.projectManage.projectPlan.gantt.hint') }}</div>
-    <div ref="ganttRef" class="size-full min-h-420px min-w-800px overflow-auto" style="height: 560px" />
+    <div ref="ganttRef" class="plan-gantt-box size-full min-h-420px min-w-800px overflow-auto" />
   </div>
 </template>
 
 <style>
 /* 甘特图样式为全局注入（dhtmlx 渲染在组件外层 DOM），不加 scoped */
+.plan-gantt-hover-tip {
+  position: fixed;
+  z-index: 3000;
+  pointer-events: none;
+  max-width: 480px;
+  padding: 6px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: #fff;
+  background: rgba(31, 31, 31, 0.92);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  word-break: break-all;
+}
+.plan-gantt-box {
+  height: 560px;
+}
+/* 视图卡片（页面 flex-1 / 全屏）纵向弹性：header 固定，content 占满剩余高度并裁剪，
+   甘特盒/表格在 content 内自适应；工具栏/指标条折叠后卡片变高时随之撑满，
+   尺寸变化由 ResizeObserver 通知 dhtmlx setSizes 重排 */
+.plan-view-card {
+  display: flex;
+  flex-direction: column;
+}
+.plan-view-card .n-card__content {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.plan-view-card .plan-gantt-box {
+  flex: 1;
+  height: auto;
+  min-height: 420px;
+}
 .plan-gantt-today-cell {
   background: rgba(207, 19, 34, 0.08);
 }

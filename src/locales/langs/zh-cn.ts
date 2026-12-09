@@ -697,7 +697,10 @@ const local: App.I18n.Schema = {
           confirm: '确认',
           confirmDelete: '确认删除',
           done: '操作成功',
-          retry: '重试'
+          retry: '重试',
+          filterBar: '筛选与工具',
+          collapse: '收起',
+          expand: '展开'
         },
         view: { table: '计划表', gantt: '甘特图', kanban: '看板' },
         zoom: { day: '天', week: '周', month: '月', quarter: '季', year: '年' },
@@ -726,7 +729,9 @@ const local: App.I18n.Schema = {
           deletePlan: '删除计划',
           addMilestone: '添加里程碑',
           addTask: '添加任务',
-          export: '导出 Excel'
+          export: '导出 Excel',
+          fullscreen: '全屏',
+          exitFullscreen: '退出全屏'
         },
         override: {
           title: '管理员越权操作',

@@ -9,7 +9,15 @@ defineOptions({ name: 'PlanMetrics' });
 const store = useProjectPlanStore();
 const { metrics } = storeToRefs(store);
 
-const items = computed(() => [
+// 预估/实际/偏差三张工时卡按需求隐藏（2026-12-08），数据仍由 store 计算
+interface MetricItem {
+  key: string;
+  label: string;
+  value: string;
+  danger?: boolean;
+}
+
+const items = computed<MetricItem[]>(() => [
   {
     key: 'milestones',
     label: $t('page.projectManage.projectPlan.metric.milestones'),
@@ -21,22 +29,11 @@ const items = computed(() => [
     label: $t('page.projectManage.projectPlan.metric.done'),
     value: `${metrics.value.doneCount} / ${metrics.value.taskCount}`
   },
-  { key: 'est', label: $t('page.projectManage.projectPlan.metric.est'), value: metrics.value.estHours.toFixed(1) },
-  {
-    key: 'actual',
-    label: $t('page.projectManage.projectPlan.metric.actual'),
-    value: metrics.value.actualHours.toFixed(1)
-  },
-  {
-    key: 'variance',
-    label: $t('page.projectManage.projectPlan.metric.variance'),
-    value: metrics.value.variance.toFixed(1),
-    danger: metrics.value.variance > 0
-  },
   {
     key: 'overdue',
     label: $t('page.projectManage.projectPlan.metric.overdue'),
-    value: String(metrics.value.overdueCount)
+    value: String(metrics.value.overdueCount),
+    danger: true
   }
 ]);
 </script>

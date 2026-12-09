@@ -742,6 +742,9 @@ declare namespace App {
               confirmDelete: string;
               done: string;
               retry: string;
+              filterBar: string;
+              collapse: string;
+              expand: string;
             };
             view: { table: string; gantt: string; kanban: string };
             zoom: { day: string; week: string; month: string; quarter: string; year: string };
@@ -771,6 +774,8 @@ declare namespace App {
               addMilestone: string;
               addTask: string;
               export: string;
+              fullscreen: string;
+              exitFullscreen: string;
             };
             override: {
               title: string;

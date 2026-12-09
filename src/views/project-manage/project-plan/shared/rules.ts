@@ -66,6 +66,11 @@ export function taskCode(task: Pick<Task, 'taskNo'>): string {
   return `T${String(task.taskNo).padStart(2, '0')}`;
 }
 
+/** 任务排序比较器：开始时间 → 结束时间 → 任务编号（计划表 / 甘特 / Excel 导出共用同一规则） */
+export function compareTaskSchedule(a: Task, b: Task): number {
+  return a.startDate.localeCompare(b.startDate) || a.endDate.localeCompare(b.endDate) || a.taskNo - b.taskNo;
+}
+
 /** 里程碑显示编号 M1… */
 export function milestoneCode(msNo: number): string {
   return `M${msNo}`;
