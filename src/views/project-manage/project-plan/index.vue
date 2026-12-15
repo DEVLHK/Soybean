@@ -118,9 +118,9 @@ function openTask(taskId: number) {
   showTaskDrawer.value = true;
 }
 
-function openAddTask() {
+function openAddTask(milestoneId?: number) {
   drawerTask.value = null;
-  drawerDefaultMs.value = store.filters.milestoneId ?? store.milestones[0]?.milestoneId ?? null;
+  drawerDefaultMs.value = milestoneId ?? store.filters.milestoneId ?? store.milestones[0]?.milestoneId ?? null;
   showTaskDrawer.value = true;
 }
 
@@ -389,6 +389,7 @@ onBeforeUnmount(() => {
             @edit-milestone="openMilestone"
             @delete-task="confirmDeleteTask"
             @delete-milestone="confirmDeleteMilestone"
+            @add-task="openAddTask"
           />
           <PlanGanttView v-else-if="store.viewMode === 'gantt'" @open-task="openTask" @edit-milestone="openMilestone" />
           <PlanKanbanView v-else @open-task="openTask" />

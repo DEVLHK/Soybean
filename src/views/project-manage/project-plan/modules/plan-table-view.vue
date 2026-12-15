@@ -16,6 +16,7 @@ interface Emits {
   (e: 'edit-milestone', milestoneId: number): void;
   (e: 'delete-task', task: Api.ProjectPlan.Task): void;
   (e: 'delete-milestone', ms: Api.ProjectPlan.Milestone): void;
+  (e: 'add-task', milestoneId: number): void;
 }
 
 const emit = defineEmits<Emits>();
@@ -283,6 +284,9 @@ const columns = computed<DataTableColumns<PlanRow>>(() => [
       if (row.kind === 'milestone' && row.ms) {
         return (
           <div class="flex gap-8px">
+            <NButton text type="primary" size="tiny" onClick={() => emit('add-task', row.ms!.milestoneId)}>
+              {$t('page.projectManage.projectPlan.action.addTask')}
+            </NButton>
             <NButton text type="primary" size="tiny" onClick={() => emit('edit-milestone', row.ms!.milestoneId)}>
               {$t('page.projectManage.projectPlan.common.edit')}
             </NButton>
