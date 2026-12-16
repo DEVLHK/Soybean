@@ -20,6 +20,8 @@ interface SkillOptionItem {
   skillName: string;
   categoryId: number;
   categoryName: string;
+  /** 熟练度 1-5 */
+  level: number;
 }
 
 interface Emits {
@@ -34,6 +36,7 @@ const visible = defineModel<boolean>('visible', {
 
 const allSkills = ref<Api.DeptSkill.AllSkillItem[]>([]);
 const selectedSkillId = ref<number | null>(null);
+const selectedLevel = ref(3);
 
 /** 按类别分组的选项，排除已拥有技能 */
 const groupedOptions = computed<SelectOption[]>(() => {
@@ -73,16 +76,19 @@ function handleConfirm() {
     skillId: skill.id,
     skillName: skill.skillName,
     categoryId: skill.categoryId,
-    categoryName: skill.categoryName
+    categoryName: skill.categoryName,
+    level: selectedLevel.value
   });
 
   selectedSkillId.value = null;
+  selectedLevel.value = 3;
   visible.value = false;
 }
 
 watch(visible, () => {
   if (visible.value) {
     selectedSkillId.value = null;
+    selectedLevel.value = 3;
     getAllSkills();
   }
 });
@@ -97,6 +103,11 @@ watch(visible, () => {
       filterable
       :disabled="selectableEmpty"
     />
+    <div class="mt-16px flex items-center gap-12px">
+      <span class="w-64px shrink-0 text-13px op-60">{{ $t('page.deptSkill.common.level') }}</span>
+      <NRate v-model:value="selectedLevel" size="small" :count="5" :allow-half="false" />
+      <span class="text-13px op-60">{{ selectedLevel }} / 5</span>
+    </div>
     <NAlert v-if="selectableEmpty" class="mt-12px" type="warning" :show-icon="false">
       {{ $t('page.deptSkill.maintain.addSkillEmpty') }}
     </NAlert>

@@ -2,11 +2,14 @@
 import { computed } from 'vue';
 import { NButton, NInput, NPopconfirm, NRate, NSwitch } from 'naive-ui';
 import { $t } from '@/locales';
+import { useAppStore } from '@/store/modules/app';
 import { useAuth } from '@/hooks/business/auth';
 
 defineOptions({
   name: 'EmployeeSkillTable'
 });
+
+const appStore = useAppStore();
 
 interface Props {
   /** 草稿行（父组件持有的克隆，允许就地修改字段） */
@@ -120,13 +123,6 @@ const columns = computed<NaiveUI.TableColumn<Api.DeptSkill.EmployeeSkillItem>[]>
       )
   },
   {
-    key: 'updateTime',
-    title: $t('page.deptSkill.maintain.updatedBy'),
-    align: 'center',
-    width: 170,
-    render: row => (row.updateTime ? `${row.updateBy || '-'} ${row.updateTime}` : '-')
-  },
-  {
     key: 'operate',
     title: $t('common.operate'),
     align: 'center',
@@ -149,7 +145,15 @@ const columns = computed<NaiveUI.TableColumn<Api.DeptSkill.EmployeeSkillItem>[]>
 </script>
 
 <template>
-  <NDataTable :columns="columns" :data="rows" size="small" :row-key="row => row.skillId" :scroll-x="900" />
+  <NDataTable
+    :columns="columns"
+    :data="rows"
+    size="small"
+    :row-key="row => row.skillId"
+    :scroll-x="900"
+    :flex-height="!appStore.isMobile"
+    class="h-full"
+  />
 </template>
 
 <style scoped></style>

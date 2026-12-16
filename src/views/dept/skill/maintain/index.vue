@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import type { CSSProperties } from 'vue';
 import { onBeforeRouteLeave, useRoute } from 'vue-router';
 import { useBoolean } from '@sa/hooks';
 import { jsonClone } from '@sa/utils';
 import { fetchSkillFilterOptions, fetchSkillEmployeeDetail, fetchSaveEmployeeSkills } from '@/service/api';
 import { $t } from '@/locales';
+import { useAppStore } from '@/store/modules/app';
 import { useAuth } from '@/hooks/business/auth';
 import EmployeeInfoCard from './modules/employee-info-card.vue';
 import EmployeeOperateDrawer from './modules/employee-operate-drawer.vue';
@@ -18,6 +20,12 @@ defineOptions({
 });
 
 const { hasAuth } = useAuth();
+const appStore = useAppStore();
+
+/** 技能清单卡：桌面端让卡片内容区形成高度链，表格 flex-height 内部滚动；移动端保持自然高度 */
+const skillCardContentStyle = computed<CSSProperties>(() =>
+  appStore.isMobile ? {} : { height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }
+);
 const route = useRoute();
 
 // ==================== 筛选选项 ====================
@@ -126,13 +134,19 @@ function removeFromDraft(skillId: number) {
   markDirty();
 }
 
-function handleSkillAdded(item: { skillId: number; skillName: string; categoryId: number; categoryName: string }) {
+function handleSkillAdded(item: {
+  skillId: number;
+  skillName: string;
+  categoryId: number;
+  categoryName: string;
+  level: number;
+}) {
   draft.value.push({
     skillId: item.skillId,
     skillName: item.skillName,
     categoryId: item.categoryId,
     categoryName: item.categoryName,
-    level: 3,
+    level: item.level,
     certified: false,
     certName: '',
     remark: '',
@@ -247,47 +261,59 @@ onMounted(() => {
           @deleted="handleEmployeeDeleted"
         />
       </NGridItem>
-      <NGridItem span="1 l:3">
-        <div class="h-full min-h-0 overflow-y-auto">
+      <NGridItem span="1 l:3" class="h-full min-h-0 overflow-hidden">
+        <!-- 桌面端：信息卡/雷达卡固定，仅技能清单内部滚动；窄屏整列随页面滚动 -->
+        <div class="h-full min-h-0 flex-col-stretch gap-16px overflow-hidden lt-l:overflow-y-auto">
           <template v-if="detail">
-            <NCard :bordered="false" size="small" class="card-wrapper">
+            <NCard :bordered="false" size="small" class="card-wrapper flex-none">
               <template #header>
                 <NSpace :size="12" align="center">
                   <span>{{ $t('page.deptSkill.maintain.infoCard') }}</span>
                   <NTag v-if="dirty" type="warning" size="small">{{ $t('page.deptSkill.maintain.unsaved') }}</NTag>
                 </NSpace>
               </template>
-              <template #header-extra>
-                <NSpace v-if="canSave" :size="12">
-                  <NButton size="small" :disabled="!dirty" @click="cancelDraft">{{ $t('common.cancel') }}</NButton>
-                  <NButton size="small" type="primary" :loading="saving" :disabled="!dirty" @click="saveDraft">
-                    {{ $t('common.confirm') }}
-                  </NButton>
-                </NSpace>
-              </template>
               <EmployeeInfoCard :detail="detail" @edit="handleEditEmployee" />
             </NCard>
-            <NGrid cols="1 l:3" responsive="screen" item-responsive :x-gap="16" :y-gap="16" class="mt-16px">
-              <NGridItem span="1 l:2">
+            <NGrid
+              cols="1 l:3"
+              responsive="screen"
+              item-responsive
+              :x-gap="16"
+              :y-gap="16"
+              class="min-h-0 flex-1 overflow-hidden lt-l:flex-none"
+            >
+              <NGridItem span="1 l:2" class="h-full min-h-0 overflow-hidden lt-l:h-auto">
                 <NCard
                   :title="$t('page.deptSkill.maintain.skillTable')"
                   :bordered="false"
                   size="small"
-                  class="card-wrapper"
+                  class="card-wrapper h-full min-h-0"
+                  :content-style="skillCardContentStyle"
                 >
                   <template #header-extra>
-                    <NButton v-if="canSave" size="small" type="primary" ghost @click="openAddSkill">
-                      <template #icon>
-                        <icon-ic-round-plus class="text-icon" />
-                      </template>
-                      {{ $t('page.deptSkill.maintain.addSkill') }}
-                    </NButton>
+                    <NSpace v-if="canSave" :size="12" align="center">
+                      <NButton size="small" :disabled="!dirty" @click="cancelDraft">{{ $t('common.cancel') }}</NButton>
+                      <NButton size="small" type="primary" :loading="saving" :disabled="!dirty" @click="saveDraft">
+                        {{ $t('common.confirm') }}
+                      </NButton>
+                      <NButton size="small" type="primary" ghost @click="openAddSkill">
+                        <template #icon>
+                          <icon-ic-round-plus class="text-icon" />
+                        </template>
+                        {{ $t('page.deptSkill.maintain.addSkill') }}
+                      </NButton>
+                    </NSpace>
                   </template>
                   <EmployeeSkillTable :rows="draft" :editable="canSave" @change="markDirty" @remove="removeFromDraft" />
                 </NCard>
               </NGridItem>
-              <NGridItem span="1 l:1">
-                <NCard :title="$t('page.deptSkill.maintain.radar')" :bordered="false" size="small" class="card-wrapper">
+              <NGridItem span="1 l:1" class="h-full min-h-0 overflow-hidden lt-l:h-auto">
+                <NCard
+                  :title="$t('page.deptSkill.maintain.radar')"
+                  :bordered="false"
+                  size="small"
+                  class="card-wrapper h-full"
+                >
                   <EmployeeRadar :radar="detail.categoryRadar" />
                 </NCard>
               </NGridItem>

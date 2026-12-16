@@ -40,6 +40,8 @@ declare module "@elegant-router/types" {
     "alova_request": "/alova/request";
     "alova_scenes": "/alova/scenes";
     "dept": "/dept";
+    "dept_project": "/dept/project";
+    "dept_project-dist": "/dept/project-dist";
     "dept_skill": "/dept/skill";
     "dept_skill_compare": "/dept/skill/compare";
     "dept_skill_dashboard": "/dept/skill/dashboard";
@@ -110,6 +112,7 @@ declare module "@elegant-router/types" {
     "project-manage_bug-manage_bug-dashboard": "/project-manage/bug-manage/bug-dashboard";
     "project-manage_bug-manage_bug-review": "/project-manage/bug-manage/bug-review";
     "project-manage_bug-manage_failed-bug": "/project-manage/bug-manage/failed-bug";
+    "project-manage_project-member": "/project-manage/project-member";
     "project-manage_project-plan": "/project-manage/project-plan";
     "project-manage_task-monitor": "/project-manage/task-monitor";
     "schedule-manage": "/schedule-manage";
@@ -205,6 +208,8 @@ declare module "@elegant-router/types" {
     | "about"
     | "alova_request"
     | "alova_scenes"
+    | "dept_project-dist"
+    | "dept_project"
     | "dept_skill_compare"
     | "dept_skill_dashboard"
     | "dept_skill_department"
@@ -255,6 +260,7 @@ declare module "@elegant-router/types" {
     | "project-manage_bug-manage_bug-dashboard"
     | "project-manage_bug-manage_bug-review"
     | "project-manage_bug-manage_failed-bug"
+    | "project-manage_project-member"
     | "project-manage_project-plan"
     | "project-manage_task-monitor"
     | "schedule-manage_scheduler-job"

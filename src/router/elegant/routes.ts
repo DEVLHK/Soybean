@@ -94,6 +94,24 @@ export const generatedRoutes: GeneratedRoute[] = [
     },
     children: [
       {
+        name: 'dept_project',
+        path: '/dept/project',
+        component: 'view.dept_project',
+        meta: {
+          title: 'dept_project',
+          i18nKey: 'route.dept_project'
+        }
+      },
+      {
+        name: 'dept_project-dist',
+        path: '/dept/project-dist',
+        component: 'view.dept_project-dist',
+        meta: {
+          title: 'dept_project-dist',
+          i18nKey: 'route.dept_project-dist'
+        }
+      },
+      {
         name: 'dept_skill',
         path: '/dept/skill',
         meta: {
@@ -832,6 +850,15 @@ export const generatedRoutes: GeneratedRoute[] = [
             }
           }
         ]
+      },
+      {
+        name: 'project-manage_project-member',
+        path: '/project-manage/project-member',
+        component: 'view.project-manage_project-member',
+        meta: {
+          title: 'project-manage_project-member',
+          i18nKey: 'route.project-manage_project-member'
+        }
       },
       {
         name: 'project-manage_project-plan',

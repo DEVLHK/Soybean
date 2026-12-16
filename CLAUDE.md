@@ -9,6 +9,20 @@
 - 需要后端变更时：在 Vault（`Docs/` 或 `Wiki/`）更新对应设计与契约说明，并产出**后端变更提示词**（目标文件、改动点、接口契约、验证方式，模板见 Vault `Templates/后端变更提示词.md`）交给 Ken 转给后端执行。
 - Ken 明确说"修改后端 / 改后端代码"时才解除只读，且仅限当次明确授权的范围。
 
+## 手机通知（Bark）
+
+- **触发时机**：一项任务完成后；或需要 Ken 授权 / 确认 / 决策时（AskUserQuestion 之前同时发一条）。
+- **全局 hooks 已配置**（~/.claude/settings.json：Stop / Notification → `~/.claude/bark-notify.sh`，
+  group=ClaudeCode，key 从环境变量 BARK_KEY 读取）：回合结束与等待确认的提醒由 hook 自动发送，
+  无需手动触发，本项目不要重复配置。
+- **手动 curl 用于任务过程中的主动同步**（group=soybean-front；title/body 用
+  `urllib.parse.quote(text, safe="")` 全编码——**body 里的 `/` 不编码会被当成路径分段导致 404**）：
+  `curl -X GET 'https://api.day.app/8VJUTFRtj4ZepdmQuyK82E/<title>/<body>?group=soybean-front&ttl=600&level=timeSensitive&sound=minuet'`
+- 关键参数：`level=timeSensitive`（**必须驼峰**，`time-sensitive` 会被 Bark 当默认 active、
+  被专注模式静音——历史有记录但不弹横幅）；`sound=minuet` 提示音；ttl 600。
+  手动通知的 group 用 `soybean-front`（与后端工程 soybean 区分）。通知内容一句话即可，
+  不写密码/令牌/连接串。
+
 ## Obsidian 知识库同步（每次代码变更后必须执行）
 
 知识库（Obsidian Vault）路径：

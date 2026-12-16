@@ -52,6 +52,9 @@ const positionOptions = computed<CommonType.Option<string>[]>(() =>
   props.positions.map(item => ({ label: item.label, value: item.value }))
 );
 
+/** 状态筛选选项：skillStatusOptions 的 label 是 i18n 键，需 $t 翻译（编辑抽屉同款处理） */
+const statusOptions = computed(() => skillStatusOptions.map(item => ({ label: $t(item.label), value: item.value })));
+
 const searchParams = ref<Api.DeptSkill.EmployeeSearchParams>({
   current: 1,
   pageSize: 10,
@@ -64,6 +67,9 @@ const searchParams = ref<Api.DeptSkill.EmployeeSearchParams>({
 const { columns, data, loading, getData, getDataByPage, mobilePagination } = useNaivePaginatedTable({
   api: () => fetchSkillEmployeeList(searchParams.value),
   transform: response => defaultTransform(response),
+  paginationProps: {
+    pageSizes: [10, 20, 50, 100, 200]
+  },
   onPaginationParamsChange: params => {
     searchParams.value.current = params.page ?? 1;
     searchParams.value.pageSize = params.pageSize ?? 10;
@@ -123,6 +129,8 @@ function handleDeptSelect(keys: Array<string | number>) {
   const first = keys[0];
   const id = first === undefined || first === null ? Number.NaN : Number(first);
   deptId.value = Number.isNaN(id) ? null : id;
+  // 直接同步查询参数（不再依赖已移除的延迟同步 watcher），防止请求读到旧值
+  searchParams.value.deptId = deptId.value;
   handleSearch();
 }
 
@@ -140,7 +148,11 @@ watch(
   }
 );
 
+// 职位/状态变化：先同步查询参数再检索（此前同步 watcher 注册在检索 watcher 之后，
+// 同批 flush 先用旧参数发请求，导致筛选结果永远滞后一次、看起来像逻辑相反）
 watch([position, status], () => {
+  searchParams.value.position = position.value;
+  searchParams.value.status = status.value;
   handleSearch();
 });
 
@@ -148,17 +160,6 @@ function handleKeywordChange() {
   searchParams.value.keyword = keyword.value;
   handleSearch();
 }
-
-watch(
-  [keyword, deptId, position, status, () => props.departments],
-  () => {
-    searchParams.value.keyword = keyword.value;
-    searchParams.value.deptId = deptId.value;
-    searchParams.value.position = position.value;
-    searchParams.value.status = status.value;
-  },
-  { immediate: true }
-);
 </script>
 
 <template>
@@ -197,7 +198,7 @@ watch(
           v-model:value="status"
           size="small"
           clearable
-          :options="skillStatusOptions"
+          :options="statusOptions"
           :placeholder="$t('page.deptSkill.common.status')"
         />
       </div>

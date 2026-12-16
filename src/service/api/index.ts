@@ -1,4 +1,6 @@
 export * from './auth';
+export * from './dept-project-dist';
+export * from './dept-project-member';
 export * from './dept-skill';
 export * from './online-update';
 export * from './project-manage';
