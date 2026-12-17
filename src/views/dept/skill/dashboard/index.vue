@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import type { CSSProperties } from 'vue';
 import { useRouter } from 'vue-router';
 import {
   fetchSkillFilterOptions,
@@ -89,6 +90,31 @@ function handleHeatmapClick(employeeId: number) {
   router.push({ name: 'dept_skill_maintain', query: { employeeId: `${employeeId}` } });
 }
 
+// ---------- 热力图卡片全屏（浏览器 Fullscreen API，仅热力图卡片进入全屏） ----------
+
+const heatCardRef = ref<{ $el: HTMLElement } | null>(null);
+const heatFullscreen = ref(false);
+/** 全屏时卡片内容区拉伸铺满，热力图滚动容器随之填满视口 */
+const heatFullscreenContentStyle: CSSProperties = { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' };
+
+function onHeatFullscreenChange() {
+  heatFullscreen.value = Boolean(document.fullscreenElement);
+}
+
+async function toggleHeatFullscreen() {
+  const el = heatCardRef.value?.$el;
+  if (!el) return;
+  try {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen();
+    } else {
+      await el.requestFullscreen();
+    }
+  } catch {
+    // 用户拒绝或环境不支持时静默
+  }
+}
+
 // ==================== 导出 ====================
 
 const exporting = ref(false);
@@ -137,11 +163,16 @@ async function handleExport() {
 onMounted(() => {
   getFilterOptions();
   loadDashboard(appliedFilter.value);
+  document.addEventListener('fullscreenchange', onHeatFullscreenChange);
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener('fullscreenchange', onHeatFullscreenChange);
 });
 </script>
 
 <template>
-  <div class="flex-col-stretch gap-16px overflow-hidden lt-sm:overflow-auto">
+  <div class="h-full min-h-500px flex-col-stretch gap-16px overflow-y-auto overflow-x-hidden">
     <DashboardFilter
       v-model:dept-ids="deptIds"
       v-model:selected-positions="positionFilter"
@@ -151,11 +182,33 @@ onMounted(() => {
       @export="handleExport"
     />
     <KpiCards :kpi="kpi" />
-    <NCard :title="$t('page.deptSkill.dashboard.heatmap')" :bordered="false" size="small" class="card-wrapper">
+    <NCard
+      ref="heatCardRef"
+      :title="$t('page.deptSkill.dashboard.heatmap')"
+      :bordered="false"
+      size="small"
+      class="card-wrapper heat-card"
+      :class="{ 'heat-card-fullscreen': heatFullscreen }"
+      :content-style="heatFullscreen ? heatFullscreenContentStyle : undefined"
+    >
       <template #header-extra>
-        <span class="text-12px text-gray-400">{{ $t('page.deptSkill.dashboard.heatmapTip') }}</span>
+        <div class="flex items-center gap-12px">
+          <span class="text-12px op-40">{{ $t('page.deptSkill.dashboard.heatmapTip') }}</span>
+          <ButtonIcon
+            :tooltip-content="heatFullscreen ? $t('icon.fullscreenExit') : $t('icon.fullscreen')"
+            @click="toggleHeatFullscreen"
+          >
+            <icon-gridicons-fullscreen-exit v-if="heatFullscreen" />
+            <icon-gridicons-fullscreen v-else />
+          </ButtonIcon>
+        </div>
       </template>
-      <SkillHeatmap :heatmap="heatmap" :loading="heatmapLoading" @click-employee="handleHeatmapClick" />
+      <SkillHeatmap
+        :heatmap="heatmap"
+        :loading="heatmapLoading"
+        :fullscreen="heatFullscreen"
+        @click-employee="handleHeatmapClick"
+      />
     </NCard>
     <NGrid cols="1 l:2" responsive="screen" :x-gap="16" :y-gap="16">
       <NGridItem>
@@ -182,4 +235,10 @@ onMounted(() => {
   </div>
 </template>
 
-<style scoped></style>
+<style scoped>
+/* 全屏时卡片纵向铺满视口，content 区经 content-style 拉伸 */
+.heat-card-fullscreen {
+  display: flex;
+  flex-direction: column;
+}
+</style>

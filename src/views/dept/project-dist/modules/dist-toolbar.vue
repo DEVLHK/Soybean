@@ -61,6 +61,11 @@ function hideEmptyRailStyle() {
 
 const fillValueText = ref('');
 
+/** 项目过滤选项：排除归类与「待分配」 */
+const projectOptions = computed(() =>
+  store.projects.filter(p => p.projectType !== 2 && !p.isUnassigned).map(p => ({ label: p.projectName, value: p.id }))
+);
+
 function applyFill() {
   const parsed = parseFillValue(fillValueText.value);
   if (!parsed.ok) {
@@ -105,6 +110,15 @@ function parseFillValue(raw: string): { ok: true; bp: number | null } | { ok: fa
             :placeholder="$t('page.deptProjectDist.memberPlaceholder')"
             @input="onMemberSearch"
             @clear="onMemberSearch"
+          />
+          <span class="text-13px op-60">{{ $t('page.deptProjectDist.project') }}</span>
+          <NSelect
+            v-model:value="store.projectFilterId"
+            class="w-160px"
+            clearable
+            filterable
+            :options="projectOptions"
+            :placeholder="$t('page.deptProjectDist.projectPlaceholder')"
           />
           <label class="switch-label">
             <NSwitch v-model:value="store.onlyIssue" size="small" :rail-style="onlyIssueRailStyle" />

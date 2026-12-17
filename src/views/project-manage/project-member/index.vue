@@ -20,9 +20,11 @@ import GroupOperateModal from './modules/group-operate-modal.vue';
 import type { OperateType } from './modules/group-operate-modal.vue';
 import MemberPanel from './modules/member-panel.vue';
 import PostOperateModal from './modules/post-operate-modal.vue';
+import StatsPanel from './modules/stats-panel.vue';
 import StructureTree from './modules/structure-tree.vue';
 
-defineOptions({ name: 'ProjectManageProjectMember' });
+/** 组件名必须与路由名完全一致（Vue KeepAlive include 精确匹配 name）才能被页签缓存 */
+defineOptions({ name: 'project-manage_project-member' });
 
 const route = useRoute();
 const router = useRouter();
@@ -56,6 +58,54 @@ const overview = ref<Api.DeptProjectMember.Overview | null>(null);
 const overviewLoading = ref(false);
 const overviewLoadFailed = ref(false);
 
+// ---------- 页签：成员维护 / 统计（只存组件内存，D27、D34） ----------
+
+const activeTab = ref<'members' | 'stats'>('members');
+
+// ---------- 项目级岗位名过滤 ----------
+
+/** 选岗位名 → 展示全项目该岗位名下所有人员；与左树选择互斥（一方生效清另一方） */
+const postNameFilter = ref<string | null>(null);
+
+const postNameOptions = computed(() => {
+  // 同名岗位跨分组汇总挂岗人数（attachedCount 为在职成员数）
+  const counts = new Map<string, number>();
+  for (const g of overview.value?.groups ?? []) {
+    for (const p of g.posts) {
+      counts.set(p.postName, (counts.get(p.postName) ?? 0) + p.attachedCount);
+    }
+  }
+  return [...counts.entries()].map(([name, count]) => ({
+    label: $t('page.projectManage.projectMember.postNameOption', { name, n: count }),
+    value: name
+  }));
+});
+
+/** 默认选中：第一个岗位；无岗位则第一个分组 */
+function defaultSelection(): { type: 'group' | 'post'; id: number } | null {
+  const data = overview.value;
+  if (!data) return null;
+  const firstPost = data.groups[0]?.posts[0];
+  if (firstPost) return { type: 'post', id: firstPost.id };
+  return data.groups[0] ? { type: 'group', id: data.groups[0].id } : null;
+}
+
+/** 点左树：清空岗位名过滤 */
+function onTreeSelect(sel: { type: 'group' | 'post'; id: number }) {
+  postNameFilter.value = null;
+  selected.value = sel;
+}
+
+/** 选/清岗位名：选中时清左树；清空时若左树无选中则回默认 */
+function onPostNameFilter(value: string | null) {
+  postNameFilter.value = value;
+  if (value) {
+    selected.value = null;
+    return;
+  }
+  if (!selected.value) selected.value = defaultSelection();
+}
+
 async function loadOverview() {
   if (!currentProjectId.value) return;
   overviewLoading.value = true;
@@ -67,6 +117,8 @@ async function loadOverview() {
     return;
   }
   overview.value = data;
+  // 项目级岗位名过滤激活：树选中保持为空，不影响过滤视图
+  if (postNameFilter.value) return;
   // 已有选中且在新概览中仍存在（挂岗/移除等刷新后 id 不变）→ 保持，不重置回第一个岗位
   const cur = selected.value;
   const kept =
@@ -76,15 +128,7 @@ async function loadOverview() {
         ? data.groups.some(g => g.id === cur.id)
         : false;
   if (kept) return;
-  // 默认选中第一个岗位
-  const firstPost = data.groups[0]?.posts[0];
-  if (firstPost) {
-    selected.value = { type: 'post', id: firstPost.id };
-  } else if (data.groups[0]) {
-    selected.value = { type: 'group', id: data.groups[0].id };
-  } else {
-    selected.value = null;
-  }
+  selected.value = defaultSelection();
 }
 
 async function loadProjects() {
@@ -120,6 +164,7 @@ async function loadProjects() {
 function selectProject(projectId: number | null, opts?: { fromInit?: boolean }) {
   currentProjectId.value = projectId;
   selected.value = null;
+  postNameFilter.value = null;
   if (!opts?.fromInit) {
     // 换项目：更新 URL 的 projectId 并写本地记录；提示条消失
     projectChangedInPage.value = true;
@@ -389,7 +434,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="h-full min-h-500px flex-col-stretch gap-12px overflow-hidden lt-sm:overflow-auto">
+  <div class="h-full min-h-500px flex-col-stretch gap-12px overflow-y-auto overflow-x-hidden">
     <!-- 加载失败 -->
     <NResult v-if="overviewLoadFailed" status="error" :title="$t('page.projectManage.projectMember.loadFail')">
       <template #footer>
@@ -423,9 +468,21 @@ onMounted(() => {
             :placeholder="$t('page.projectManage.projectMember.projectPlaceholder')"
             @update:value="onProjectSelect"
           />
+          <template v-if="activeTab === 'members'">
+            <span class="text-12px op-60 whitespace-nowrap">{{ $t('page.projectManage.projectMember.postName') }}</span>
+            <NSelect
+              class="w-200px"
+              clearable
+              filterable
+              :value="postNameFilter"
+              :options="postNameOptions"
+              :placeholder="$t('page.projectManage.projectMember.postNamePlaceholder')"
+              @update:value="onPostNameFilter"
+            />
+          </template>
           <span class="text-12px op-60 whitespace-nowrap">
             {{
-              $t('page.projectManage.projectMember.stats', {
+              $t('page.projectManage.projectMember.summary', {
                 invested: overview?.stats.investedCount ?? 0,
                 attached: overview?.stats.attachedCount ?? 0,
                 unassigned: overview?.stats.unassignedCount ?? 0,
@@ -436,52 +493,68 @@ onMounted(() => {
         </div>
       </NCard>
 
-      <!-- 两栏 -->
-      <NSpin :show="overviewLoading" class="flex-1 min-h-0" content-class="h-full">
-        <NGrid cols="1 l:3" responsive="screen" item-responsive :x-gap="16" :y-gap="16" class="h-full min-h-0">
-          <NGridItem span="1 l:1" class="h-full min-h-0 overflow-hidden">
-            <StructureTree
-              :project="{ id: currentProjectId ?? 0, projectName: currentProjectName }"
-              :overview="overview"
-              :loading="overviewLoading"
-              :selected="selected"
-              @select="(sel: { type: 'group' | 'post'; id: number }) => (selected = sel)"
-              @add-group="openAddGroup"
-              @add-post="openAddPost"
-              @edit-group="openEditGroup"
-              @delete-group="onDeleteGroup"
-              @edit-post="openEditPost"
-              @delete-post="onDeletePost"
-              @move-group="onMoveGroup"
-              @move-post="onMovePost"
+      <!-- 页签：成员维护 / 统计（只存组件内存，D27、D34） -->
+      <NTabs v-model:value="activeTab" type="line">
+        <NTabPane name="members" :tab="$t('page.projectManage.projectMember.tabMembers')" display-directive="show">
+          <!-- 两栏 -->
+          <NSpin :show="overviewLoading" class="flex-1 min-h-0" content-class="h-full">
+            <NGrid
+              cols="1 l:3"
+              responsive="screen"
+              item-responsive
+              :x-gap="16"
+              :y-gap="16"
+              class="member-grid h-full min-h-0"
             >
-              <template #copy-structure>
-                <div v-if="structureSources.length" class="flex items-center gap-8px">
-                  <NSelect
-                    v-model:value="copySourceId"
-                    size="small"
-                    class="w-130px"
-                    :options="structureSources.map(p => ({ label: p.projectName, value: p.id }))"
-                  />
-                  <NButton secondary :loading="copying" @click="handleCopyStructure">
-                    {{ $t('page.projectManage.projectMember.empty.copyStructure') }}
-                  </NButton>
-                </div>
-              </template>
-            </StructureTree>
-          </NGridItem>
-          <NGridItem span="1 l:2" class="h-full min-h-0 overflow-hidden">
-            <MemberPanel
-              :project-name="currentProjectName"
-              :overview="overview"
-              :selected="selected"
-              @add-members="openAddMembers"
-              @remove-member="onRemoveMember"
-              @attach="onAttach"
-            />
-          </NGridItem>
-        </NGrid>
-      </NSpin>
+              <NGridItem span="1 l:1" class="h-full min-h-0 overflow-hidden">
+                <StructureTree
+                  :project="{ id: currentProjectId ?? 0, projectName: currentProjectName }"
+                  :overview="overview"
+                  :loading="overviewLoading"
+                  :selected="selected"
+                  @select="onTreeSelect"
+                  @add-group="openAddGroup"
+                  @add-post="openAddPost"
+                  @edit-group="openEditGroup"
+                  @delete-group="onDeleteGroup"
+                  @edit-post="openEditPost"
+                  @delete-post="onDeletePost"
+                  @move-group="onMoveGroup"
+                  @move-post="onMovePost"
+                >
+                  <template #copy-structure>
+                    <div v-if="structureSources.length" class="flex items-center gap-8px">
+                      <NSelect
+                        v-model:value="copySourceId"
+                        size="small"
+                        class="w-130px"
+                        :options="structureSources.map(p => ({ label: p.projectName, value: p.id }))"
+                      />
+                      <NButton secondary :loading="copying" @click="handleCopyStructure">
+                        {{ $t('page.projectManage.projectMember.empty.copyStructure') }}
+                      </NButton>
+                    </div>
+                  </template>
+                </StructureTree>
+              </NGridItem>
+              <NGridItem span="1 l:2" class="h-full min-h-0 overflow-hidden">
+                <MemberPanel
+                  :project-name="currentProjectName"
+                  :overview="overview"
+                  :selected="selected"
+                  :post-name-filter="postNameFilter"
+                  @add-members="openAddMembers"
+                  @remove-member="onRemoveMember"
+                  @attach="onAttach"
+                />
+              </NGridItem>
+            </NGrid>
+          </NSpin>
+        </NTabPane>
+        <NTabPane name="stats" :tab="$t('page.projectManage.projectMember.tabStats')" display-directive="show">
+          <StatsPanel :overview="overview" />
+        </NTabPane>
+      </NTabs>
 
       <!-- 没有可维护的项目 -->
       <NCard v-if="!projectsLoading && !projects.length" :bordered="false" size="small" class="card-wrapper">
@@ -532,6 +605,10 @@ onMounted(() => {
 </template>
 
 <style scoped>
+/* NGrid 隐式行默认 auto，会切断 h-full 高度链；改为每行撑满剩余高度（窄屏两行时各占一半） */
+.member-grid {
+  grid-auto-rows: minmax(0, 1fr);
+}
 .text-danger {
   color: #c21d2e;
 }

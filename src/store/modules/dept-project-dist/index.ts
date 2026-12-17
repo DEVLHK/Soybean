@@ -38,6 +38,8 @@ export const useDeptProjectDistStore = defineStore('dept-project-dist', () => {
   const onlyIssue = ref(false);
   /** 隐藏当前范围内无人投入的项目列 */
   const hideEmptyProjects = ref(false);
+  /** 按项目过滤：选中后只看该项目列 + 对该项目有投入的人（草稿口径，与团队/成员筛选叠加） */
+  const projectFilterId = ref<number | null>(null);
 
   /** 收集目标团队及其全部下级的部门 id */
   function collectDeptIds(nodes: Api.DeptSkill.DeptTreeOption[], target: number): number[] {
@@ -133,11 +135,17 @@ export const useDeptProjectDistStore = defineStore('dept-project-dist', () => {
     if (onlyIssue.value) {
       rows = rows.filter(emp => !isFull(rowTotalBp(emp.employeeId)));
     }
+    if (projectFilterId.value) {
+      rows = rows.filter(emp => draftBp(emp.employeeId, projectFilterId.value!) > 0);
+    }
     return rows;
   });
 
-  /** 显示的项目列（hideEmpty：当前筛选范围内整列为空的项目隐藏） */
+  /** 显示的项目列（按项目过滤时只显示所选项目；hideEmpty 只在未过滤时生效） */
   const visibleProjects = computed(() => {
+    if (projectFilterId.value) {
+      return projects.value.filter(p => p.id === projectFilterId.value);
+    }
     if (!hideEmptyProjects.value) return projects.value;
     const rows = visibleEmployees.value;
     return projects.value.filter(p => rows.some(emp => draftBp(emp.employeeId, p.id) > 0));
@@ -358,6 +366,10 @@ export const useDeptProjectDistStore = defineStore('dept-project-dist', () => {
 
     employees.value = data.employees;
     projects.value = data.projects;
+    // 项目过滤目标已不在矩阵中（项目被删/停用）则清空，避免空视图
+    if (projectFilterId.value && !projects.value.some(p => p.id === projectFilterId.value)) {
+      projectFilterId.value = null;
+    }
     // 已保存值：只存 bp > 0 的记录；草稿重置为已保存值
     for (const key of Object.keys(savedMap)) {
       delete savedMap[key];
@@ -456,6 +468,7 @@ export const useDeptProjectDistStore = defineStore('dept-project-dist', () => {
     deptTree,
     onlyIssue,
     hideEmptyProjects,
+    projectFilterId,
     editing,
     undoStack,
     redoStack,

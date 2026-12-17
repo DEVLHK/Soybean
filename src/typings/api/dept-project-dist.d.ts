@@ -14,6 +14,8 @@ declare namespace Api {
       empName: string;
       deptId: number;
       deptName: string;
+      /** 头像地址（带 ?v= 版本）；null = 无头像 */
+      avatarUrl: string | null;
     }
 
     /** 分布矩阵-启用的部门项目列（按 sort） */

@@ -95,6 +95,9 @@ declare namespace Api {
       remark: string;
       skillCount: number;
       avgLevel: number | null;
+      /** 头像地址（/static/avatar/…，带 ?v= 版本）；null = 无头像 */
+      avatarUrl: string | null;
+      avatarVer: number;
       createBy: string;
       createTime: string;
       updateBy: string;
@@ -262,6 +265,8 @@ declare namespace Api {
       empName: string;
       empNo: string;
       deptName: string;
+      /** 头像地址（带 ?v= 版本）；null = 无头像 */
+      avatarUrl: string | null;
       levels: Record<string, number>;
     }
 
@@ -269,6 +274,13 @@ declare namespace Api {
     interface SkillHeatmap {
       skills: HeatmapSkill[];
       rows: HeatmapRow[];
+    }
+
+    /** 上传 / 移除员工头像的返回 */
+    interface EmployeeAvatarResult {
+      employeeId: number;
+      avatarUrl: string | null;
+      avatarVer: number;
     }
 
     /** 雷达维度 */

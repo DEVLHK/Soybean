@@ -129,6 +129,33 @@ export function fetchUpdateSkillEmployee(params: Api.DeptSkill.EmployeeOperatePa
   });
 }
 
+// ==================== 员工头像 ====================
+
+/** 上传员工头像（multipart：employeeId + file；后端统一重编码 256×256 WEBP） */
+export function fetchUploadEmployeeAvatar(params: {
+  employeeId: number;
+  file: Blob;
+}): DeptSkillFlat<Api.DeptSkill.EmployeeAvatarResult> {
+  const formData = new FormData();
+  formData.append('employeeId', String(params.employeeId));
+  formData.append('file', params.file, 'avatar.webp');
+
+  return request<Api.DeptSkill.EmployeeAvatarResult>({
+    url: `${PREFIX}/uploadEmployeeAvatar`,
+    method: 'post',
+    data: formData
+  });
+}
+
+/** 移除员工头像（幂等：本来无头像时直接成功、avatarVer 不变） */
+export function fetchDeleteEmployeeAvatar(employeeId: number): DeptSkillFlat<Api.DeptSkill.EmployeeAvatarResult> {
+  return request<Api.DeptSkill.EmployeeAvatarResult>({
+    url: `${PREFIX}/deleteEmployeeAvatar`,
+    method: 'post',
+    data: { employeeId }
+  });
+}
+
 /** 删除员工（同一事务删除其全部技能评估） */
 export function fetchDeleteSkillEmployee(id: number): DeptSkillFlat<Api.DeptSkill.DeletedEmployeeSkillsResult> {
   return request<Api.DeptSkill.DeletedEmployeeSkillsResult>({

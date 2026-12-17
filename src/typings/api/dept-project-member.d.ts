@@ -34,9 +34,13 @@ declare namespace Api {
     interface MemberItem {
       employeeId: number;
       empName: string;
+      /** 工号（首字头像取色用；后端成员 SQL 已查 emp_no，返回即可） */
+      empNo: string;
       deptName: string;
       /** 投入基点（10000 = 100%），实时关联分布 */
       ratioBp: number;
+      /** 头像地址（带 ?v= 版本）；null = 无头像 */
+      avatarUrl: string | null;
     }
 
     interface Post {

@@ -96,7 +96,7 @@ const groups = computed(() => props.overview?.groups ?? []);
     </template>
 
     <div v-if="groups.length" class="min-h-0 flex-1 flex flex-col">
-      <div class="flex-1 min-h-0 overflow-y-auto">
+      <div class="tree-scroll flex-1 min-h-0 overflow-y-auto">
         <div v-for="(group, gi) in groups" :key="group.id">
           <!-- 分组行 -->
           <div
@@ -247,6 +247,11 @@ const groups = computed(() => props.overview?.groups ?? []);
 .structure-card {
   display: flex;
   flex-direction: column;
+}
+/* 内容滚动：确定 max-height 不依赖父级高度链，保证长列表一定可滚 */
+.tree-scroll {
+  max-height: calc(100vh - 300px);
+  min-height: 200px;
 }
 .tree-row {
   display: flex;

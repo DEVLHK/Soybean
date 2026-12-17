@@ -8,6 +8,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { NInput } from 'naive-ui';
 import { $t } from '@/locales';
 import { useDeptProjectDistStore } from '@/store/modules/dept-project-dist';
+import EmployeeAvatar from '@/components/custom/employee-avatar.vue';
 import { moveFocus, normalizeRect, inRect } from '../shared/grid-selection';
 import type { GridCell } from '../shared/grid-selection';
 import { formatBp, parseRatioInput } from '../shared/ratio';
@@ -398,7 +399,10 @@ watch(
               :style="{ left: 0 }"
               @mousedown="onCellMouseDown"
             >
-              <span class="font-500">{{ emp.empName }}</span>
+              <span class="flex items-center gap-8px">
+                <EmployeeAvatar :src="emp.avatarUrl" :name="emp.empName" :emp-no="emp.empNo" :size="24" />
+                <span class="font-500">{{ emp.empName }}</span>
+              </span>
               <span
                 v-if="store.changedEmployeeIds.has(emp.employeeId)"
                 class="ml-4px changed-dot-text"

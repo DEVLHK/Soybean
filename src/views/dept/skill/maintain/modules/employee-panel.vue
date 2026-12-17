@@ -9,6 +9,7 @@ import { $t } from '@/locales';
 import { useAppStore } from '@/store/modules/app';
 import { useAuth } from '@/hooks/business/auth';
 import { defaultTransform, useNaivePaginatedTable, useTableOperate } from '@/hooks/common/table';
+import EmployeeAvatar from '@/components/custom/employee-avatar.vue';
 
 defineOptions({
   name: 'EmployeePanel'
@@ -86,9 +87,12 @@ const { columns, data, loading, getData, getDataByPage, mobilePagination } = use
       align: 'left',
       minWidth: 100,
       render: row => (
-        <div class="flex flex-col">
-          <span>{row.empName}</span>
-          <span class="text-12px text-gray-400">{row.empNo}</span>
+        <div class="flex items-center gap-10px">
+          <EmployeeAvatar src={row.avatarUrl} name={row.empName} empNo={row.empNo} size={32} />
+          <div class="flex flex-col leading-18px">
+            <span class="text-13px">{row.empName}</span>
+            <span class="text-12px op-60">{row.empNo}</span>
+          </div>
         </div>
       )
     },

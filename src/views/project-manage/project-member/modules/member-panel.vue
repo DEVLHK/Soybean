@@ -1,12 +1,13 @@
 <script setup lang="ts">
 /**
- * 右栏：成员表（选中岗位 = 该岗位成员；选中分组 = 全部岗位成员并多一列「岗位」）
+ * 右栏：成员表（岗位名过滤 = 全项目同名岗位成员；选中岗位 = 该岗位成员；选中分组 = 全组各岗位成员）
  * + 「项目内尚未挂岗位的人员」卡片。
  */
 import { computed } from 'vue';
 import { NButton } from 'naive-ui';
 import { $t } from '@/locales';
 import { useAuth } from '@/hooks/business/auth';
+import EmployeeAvatar from '@/components/custom/employee-avatar.vue';
 import { isOver, formatRatio, overCount } from '../shared/headcount';
 
 defineOptions({ name: 'MemberPanel' });
@@ -15,6 +16,8 @@ interface Props {
   projectName: string;
   overview: Api.DeptProjectMember.Overview | null;
   selected: { type: 'group' | 'post'; id: number } | null;
+  /** 项目级岗位名过滤（与树选择互斥）：展示全项目该岗位名下所有人员 */
+  postNameFilter: string | null;
 }
 
 const props = defineProps<Props>();
@@ -68,15 +71,29 @@ interface MemberRow extends Api.DeptProjectMember.MemberItem {
   post: Api.DeptProjectMember.Post;
 }
 
-/** 成员行（按选中状态计算） */
+/** 成员行（按选中状态计算）：岗位名过滤取全项目同名岗位成员；岗位视图只取该岗位成员；分组视图取全组 */
 const memberRows = computed<MemberRow[]>(() => {
   const rows: MemberRow[] = [];
-  const scopeGroups = selectedPost.value
-    ? [selectedPost.value.group]
-    : selectedGroup.value
-      ? [selectedGroup.value]
-      : [];
-  for (const g of scopeGroups) {
+  if (props.postNameFilter) {
+    for (const g of groups.value) {
+      for (const p of g.posts) {
+        if (p.postName !== props.postNameFilter) continue;
+        for (const m of p.members) {
+          rows.push({ ...m, postName: p.postName, group: g, post: p });
+        }
+      }
+    }
+    return rows;
+  }
+  if (selectedPost.value) {
+    const { post, group } = selectedPost.value;
+    for (const m of post.members) {
+      rows.push({ ...m, postName: post.postName, group, post });
+    }
+    return rows;
+  }
+  const g = selectedGroup.value;
+  if (g) {
     for (const p of g.posts) {
       for (const m of p.members) {
         rows.push({ ...m, postName: p.postName, group: g, post: p });
@@ -96,14 +113,18 @@ const memberColumns = computed(() => {
     title: $t('page.projectManage.projectMember.member.colInvest', { project: props.projectName }),
     align: 'right'
   });
-  if (selectedGroup.value && !selectedPost.value) {
-    cols.push({
-      key: 'postName',
-      title: $t('page.projectManage.projectMember.member.colPost'),
-      align: 'left',
-      secondary: true
-    });
-  }
+  cols.push({
+    key: 'groupName',
+    title: $t('page.projectManage.projectMember.member.colGroup'),
+    align: 'left',
+    secondary: true
+  });
+  cols.push({
+    key: 'postName',
+    title: $t('page.projectManage.projectMember.member.colPost'),
+    align: 'left',
+    secondary: true
+  });
   cols.push({ key: 'action', title: $t('page.projectManage.projectMember.member.colAction'), align: 'left' });
   return cols;
 });
@@ -121,6 +142,12 @@ function postLabel(post: Api.DeptProjectMember.Post) {
 }
 
 function summaryText(): { text: string; over: boolean } {
+  if (props.postNameFilter) {
+    return {
+      text: $t('page.projectManage.projectMember.member.postNameSummary', { n: memberRows.value.length }),
+      over: false
+    };
+  }
   if (selectedPost.value) {
     const { post } = selectedPost.value;
     return { text: postLabel(post), over: isOver(post.attachedCount, post.headcount) };
@@ -138,6 +165,9 @@ function summaryText(): { text: string; over: boolean } {
 const summary = computed(() => summaryText());
 
 const cardTitle = computed(() => {
+  if (props.postNameFilter) {
+    return $t('page.projectManage.projectMember.member.postNameTitle', { name: props.postNameFilter });
+  }
   if (selectedPost.value) {
     return `${selectedPost.value.group.groupName} / ${selectedPost.value.post.postName}`;
   }
@@ -148,6 +178,9 @@ const cardTitle = computed(() => {
 });
 
 const emptyText = computed(() => {
+  if (props.postNameFilter) {
+    return $t('page.projectManage.projectMember.member.emptyPostName');
+  }
   if (selectedPost.value) {
     return $t('page.projectManage.projectMember.member.emptyPost');
   }
@@ -169,9 +202,14 @@ function onAttach(member: Api.DeptProjectMember.MemberItem) {
 </script>
 
 <template>
-  <div class="flex flex-col gap-12px min-h-0">
+  <div class="h-full min-h-0 flex flex-col gap-12px">
     <!-- 成员表卡片 -->
-    <NCard :bordered="false" size="small" class="card-wrapper member-card min-h-0" :content-style="{ padding: 0 }">
+    <NCard
+      :bordered="false"
+      size="small"
+      class="card-wrapper member-card min-h-0 flex-1"
+      :content-style="{ padding: 0, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }"
+    >
       <div class="member-card-head">
         <span class="member-card-title">{{ cardTitle }}</span>
         <span class="pill-tag" :class="summary.over ? 'pill-danger' : 'pill-neutral'">
@@ -206,10 +244,16 @@ function onAttach(member: Api.DeptProjectMember.MemberItem) {
           </thead>
           <tbody>
             <tr v-for="row in memberRows" :key="row.employeeId">
-              <td>{{ row.empName }}</td>
+              <td>
+                <span class="flex items-center gap-10px">
+                  <EmployeeAvatar :src="row.avatarUrl" :name="row.empName" :emp-no="row.empNo" :size="36" previewable />
+                  <span>{{ row.empName }}</span>
+                </span>
+              </td>
               <td class="col-secondary">{{ row.deptName }}</td>
               <td class="col-right">{{ formatRatio(row.ratioBp) }}</td>
-              <td v-if="selectedGroup && !selectedPost" class="col-secondary">{{ row.postName }}</td>
+              <td class="col-secondary">{{ row.group.groupName }}</td>
+              <td class="col-secondary">{{ row.postName }}</td>
               <td class="col-action-cell">
                 <NButton
                   v-if="canMemberRemove"
@@ -250,7 +294,16 @@ function onAttach(member: Api.DeptProjectMember.MemberItem) {
       </div>
       <div v-if="unassigned.length" class="unassigned-list">
         <div v-for="member in unassigned" :key="member.employeeId" class="unassigned-row">
-          <span class="font-500">{{ member.empName }}</span>
+          <span class="flex items-center gap-10px">
+            <EmployeeAvatar
+              :src="member.avatarUrl"
+              :name="member.empName"
+              :emp-no="member.empNo"
+              :size="36"
+              previewable
+            />
+            <span class="font-500">{{ member.empName }}</span>
+          </span>
           <span class="text-13px op-60 ml-8px">{{ member.deptName }}</span>
           <span class="ml-auto col-right-strong">{{ formatRatio(member.ratioBp) }}</span>
           <NButton
@@ -278,6 +331,11 @@ function onAttach(member: Api.DeptProjectMember.MemberItem) {
 </template>
 
 <style scoped>
+/* 卡片根转 flex 列：header 固定高，content（flex:1）撑满剩余空间供表格内滚 */
+.member-card {
+  display: flex;
+  flex-direction: column;
+}
 .member-card-head {
   display: flex;
   align-items: center;
@@ -298,8 +356,10 @@ html.dark .member-card-head {
   margin-left: auto;
 }
 .member-table-wrap {
+  flex: 1 1 0;
+  min-height: 200px;
+  max-height: calc(100vh - 620px);
   overflow: auto;
-  max-height: 420px;
 }
 .member-table {
   width: 100%;
