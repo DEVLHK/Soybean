@@ -28,6 +28,24 @@ export function validateProofFile(file: File): string | null {
   return null;
 }
 
+/** 调休班次类型值（common_code DUTY_SHIFT_TYPE） */
+export const COMP_LEAVE_SHIFT_TYPE = 'comp_leave';
+/** 调休默认标记色 */
+export const COMP_LEAVE_COLOR = '#0d9488';
+
+export function isCompLeaveShift(shift: Api.ProjectDuty.ShiftItem | undefined | null): boolean {
+  return shift?.shiftType === COMP_LEAVE_SHIFT_TYPE;
+}
+
+/** 当日班次是否为调休（班次按天存放在 day.shiftId，记录表无独立班次） */
+export function isCompLeaveDay(
+  day: Api.ProjectDuty.DayItem | undefined,
+  shiftMap: Map<number, Api.ProjectDuty.ShiftItem>
+): boolean {
+  if (!day) return false;
+  return isCompLeaveShift(shiftMap.get(day.shiftId));
+}
+
 /** 实际出勤条目（用于 Hero Strip、周视图、月历、排班列表） */
 export interface ActualDutyDisplayItem {
   key: string;
@@ -100,6 +118,8 @@ export interface MatrixCellVisual {
   tooltip: string;
   origEmpName?: string;
   subEmpName?: string;
+  /** 当日为调休班次：实心柔色展示，不带考勤状态/角标 */
+  compLeave?: boolean;
 }
 
 export function getMatrixCellVisual(
@@ -115,9 +135,20 @@ export function getMatrixCellVisual(
   const shiftColor = shift?.color || '#646cff';
   const shiftLabel = shift?.shortLabel || shift?.shiftName?.slice(0, 1) || '值';
   const shiftName = shift?.shiftName || '值班';
+  const compLeave = isCompLeaveShift(shift);
 
   // 1. 作为原排班人
   const selfRec = day.records.find(r => r.employeeId === employeeId);
+  if (selfRec && compLeave) {
+    return {
+      kind: 'self',
+      label: shiftLabel,
+      color: shift?.color || COMP_LEAVE_COLOR,
+      status: 'pending',
+      compLeave: true,
+      tooltip: `${shiftName} · 调休 · 免考勤（点击取消排班）`
+    };
+  }
   if (selfRec) {
     if (selfRec.status === 'substitute') {
       const subName = selfRec.substituteEmployeeId
@@ -148,7 +179,9 @@ export function getMatrixCellVisual(
   }
 
   // 2. 作为替班人（双轨同步）
-  const subForRec = day.records.find(r => r.status === 'substitute' && r.substituteEmployeeId === employeeId);
+  const subForRec = compLeave
+    ? undefined
+    : day.records.find(r => r.status === 'substitute' && r.substituteEmployeeId === employeeId);
   if (subForRec) {
     const origName = memberMap.get(subForRec.employeeId)?.empName ?? `成员#${subForRec.employeeId}`;
     const subStatus = subForRec.subStatus || 'pending';
@@ -202,7 +235,8 @@ export function getDayAttendanceCount(day: Api.ProjectDuty.DayItem | undefined):
 export function computeMonthStats(
   members: Api.ProjectDuty.MemberItem[],
   days: Api.ProjectDuty.DayItem[],
-  monthStr?: string
+  monthStr?: string,
+  shiftMap?: Map<number, Api.ProjectDuty.ShiftItem>
 ): Api.ProjectDuty.StatItem[] {
   const map = new Map<number, Api.ProjectDuty.StatItem>();
   for (const m of members) {
@@ -215,14 +249,21 @@ export function computeMonthStats(
       actualDays: 0,
       absentDays: 0,
       substituteDays: 0,
-      weekendActualDays: 0
+      weekendActualDays: 0,
+      compLeaveDays: 0
     });
   }
   for (const day of days) {
     if (monthStr && !day.dutyDate.startsWith(monthStr)) continue;
     const weekend = isWeekendDate(day.dutyDate);
+    const compLeave = isCompLeaveDay(day, shiftMap ?? new Map());
     for (const r of day.records) {
       const orig = map.get(r.employeeId);
+      if (compLeave) {
+        // 调休：只计原排班人的调休天数，不计入计划/实际/未出勤/替班/周末
+        if (orig) orig.compLeaveDays = (orig.compLeaveDays ?? 0) + 1;
+        continue;
+      }
       if (orig) {
         orig.plannedDays += 1;
         if (r.status === 'confirmed') {

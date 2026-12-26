@@ -4,6 +4,8 @@ declare namespace Api {
     type DutyStatus = 'pending' | 'confirmed' | 'absent' | 'substitute';
     /** 替班人考勤状态 */
     type SubDutyStatus = 'pending' | 'confirmed' | 'absent';
+    /** 班次类型：duty=值班 comp_leave=调休（免考勤，不计入值班/加班天数） */
+    type ShiftType = 'duty' | 'comp_leave';
     /** 截图凭证归属角色 */
     type ProofRole = 'self' | 'substitute';
 
@@ -30,6 +32,8 @@ declare namespace Api {
       endTime: string;
       color: string;
       sort: number;
+      /** 班次类型（老数据/老接口缺省按 duty） */
+      shiftType?: ShiftType;
     }
 
     interface SaveShiftBody {
@@ -41,6 +45,7 @@ declare namespace Api {
       endTime: string;
       color: string;
       sort?: number;
+      shiftType?: ShiftType;
     }
 
     interface DeleteShiftBody {
@@ -149,6 +154,8 @@ declare namespace Api {
       absentDays: number;
       substituteDays: number;
       weekendActualDays: number;
+      /** 调休天数（调休班次排班天数，免考勤，不计入上述各项） */
+      compLeaveDays?: number;
     }
 
     interface MonthStatsOutput {

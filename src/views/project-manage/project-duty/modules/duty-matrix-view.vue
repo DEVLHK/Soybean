@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import type { RangeHolidayBadge } from '@/service/api/project-holiday';
 import { getDateRangeDays, getMonthDays } from '../shared/date';
-import { getMatrixCellVisual } from '../shared/duty';
+import { getMatrixCellVisual, isCompLeaveDay } from '../shared/duty';
 import { getHolidayBadgeStyle } from '../shared/holiday-badge';
 
 defineOptions({ name: 'DutyMatrixView' });
@@ -46,12 +46,51 @@ const visibleMembers = computed(() => {
   return props.members.filter(m => props.filteredMemberIds!.has(m.employeeId));
 });
 
+/** 当日为调休班次（免考勤，不计入值班在岗人数） */
+function isCompLeaveDate(dateStr: string): boolean {
+  return isCompLeaveDay(props.dayMap.get(dateStr), props.shiftMap);
+}
+
+/** 当日值班人数：只统计非调休班次的排班人数 */
 function dayCount(dateStr: string): number {
+  if (isCompLeaveDate(dateStr)) return 0;
   return props.dayMap.get(dateStr)?.records.length ?? 0;
+}
+
+/** 当日调休人数 */
+function compLeaveCount(dateStr: string): number {
+  if (!isCompLeaveDate(dateStr)) return 0;
+  return props.dayMap.get(dateStr)?.records.length ?? 0;
+}
+
+function summaryTitle(empId: number): string {
+  const s = props.statsMap.get(empId);
+  return `实际出勤 ${s?.actualDays ?? 0} / 计划 ${s?.plannedDays ?? 0} 天；调休 ${s?.compLeaveDays ?? 0} 天（免考勤，不计入实/计）`;
+}
+
+type DayTone = 'legal' | 'festival' | 'makeup' | 'weekend' | 'workday';
+
+function getDayTone(dateStr: string, isWeekend: boolean): DayTone {
+  const h = props.holidayMap?.[dateStr];
+  if (h) {
+    if (h.holidayType === 'makeup' || h.iconType === 'work') return 'makeup';
+    if (h.holidayType === 'festival' || h.iconType === 'festival') return 'festival';
+    return 'legal';
+  }
+  return isWeekend ? 'weekend' : 'workday';
 }
 
 function onCellClick(dateStr: string, empId: number) {
   const vis = getMatrixCellVisual(props.dayMap.get(dateStr), empId, props.shiftMap, props.memberMap);
+  // 调休免考勤：有排班权限时直接 toggle 取消；无权限时打开日期抽屉查看
+  if (vis.compLeave) {
+    if (!props.canSchedule || vis.kind !== 'self') {
+      emit('selectDate', dateStr);
+      return;
+    }
+    emit('toggleCell', dateStr, empId);
+    return;
+  }
   if (vis.kind === 'sub' || (vis.kind === 'self' && vis.status !== 'pending')) {
     emit('selectDate', dateStr);
     return;
@@ -90,6 +129,7 @@ function onCellClick(dateStr: string, empId: number) {
         >
           <span class="legend-shift-box" :style="{ backgroundColor: s.color }">{{ s.shortLabel }}</span>
           <span>{{ s.shiftName }}</span>
+          <span v-if="s.shiftType === 'comp_leave'" class="legend-comp-tag">免考勤</span>
         </button>
 
         <span class="legend-divider">|</span>
@@ -137,6 +177,15 @@ function onCellClick(dateStr: string, empId: number) {
           </span>
           <span>替班已出勤</span>
         </div>
+        <div class="legend-chip" title="调休班次免考勤，不计入值班/加班天数，统计单列调休天数">
+          <span
+            class="duty-cell-badge is-comp-leave"
+            style="background: #0d9488; width: 18px; height: 18px; font-size: 10px"
+          >
+            调
+          </span>
+          <span>调休 · 免考勤</span>
+        </div>
       </div>
     </div>
 
@@ -150,7 +199,10 @@ function onCellClick(dateStr: string, empId: number) {
               :key="d.dateStr"
               class="col-day-header"
               :class="{
-                'is-weekend': d.isWeekend && d.dateStr !== serverToday,
+                'is-weekend': getDayTone(d.dateStr, d.isWeekend) === 'weekend' && d.dateStr !== serverToday,
+                'is-holiday-legal': getDayTone(d.dateStr, d.isWeekend) === 'legal' && d.dateStr !== serverToday,
+                'is-holiday-festival': getDayTone(d.dateStr, d.isWeekend) === 'festival' && d.dateStr !== serverToday,
+                'is-holiday-makeup': getDayTone(d.dateStr, d.isWeekend) === 'makeup' && d.dateStr !== serverToday,
                 'is-today': d.dateStr === serverToday,
                 'is-selected': d.dateStr === selectedDate && d.dateStr !== serverToday
               }"
@@ -190,7 +242,10 @@ function onCellClick(dateStr: string, empId: number) {
               :key="d.dateStr"
               class="col-day-cell"
               :class="{
-                'is-weekend': d.isWeekend && d.dateStr !== serverToday,
+                'is-weekend': getDayTone(d.dateStr, d.isWeekend) === 'weekend' && d.dateStr !== serverToday,
+                'is-holiday-legal': getDayTone(d.dateStr, d.isWeekend) === 'legal' && d.dateStr !== serverToday,
+                'is-holiday-festival': getDayTone(d.dateStr, d.isWeekend) === 'festival' && d.dateStr !== serverToday,
+                'is-holiday-makeup': getDayTone(d.dateStr, d.isWeekend) === 'makeup' && d.dateStr !== serverToday,
                 'is-today': d.dateStr === serverToday,
                 'is-selected': d.dateStr === selectedDate
               }"
@@ -202,6 +257,15 @@ function onCellClick(dateStr: string, empId: number) {
                 :key="vis.kind + vis.status + d.dateStr"
               >
                 <span v-if="vis.kind === 'empty'" class="empty-dot">·</span>
+
+                <!-- 调休：实心柔色，不带待确认虚线与 ✓/× 角标 -->
+                <span
+                  v-else-if="vis.compLeave"
+                  class="duty-cell-badge is-comp-leave"
+                  :style="{ backgroundColor: vis.color }"
+                >
+                  {{ vis.label }}
+                </span>
 
                 <!-- 原排班人 -->
                 <span
@@ -248,7 +312,7 @@ function onCellClick(dateStr: string, empId: number) {
               </template>
             </td>
 
-            <td class="col-summary">
+            <td class="col-summary" :title="summaryTitle(m.employeeId)">
               <span class="text-#009957 font-700">{{ statsMap.get(m.employeeId)?.actualDays ?? 0 }}</span>
               <span class="text-#9ca3af">/{{ statsMap.get(m.employeeId)?.plannedDays ?? 0 }}</span>
             </td>
@@ -269,13 +333,20 @@ function onCellClick(dateStr: string, empId: number) {
               :key="d.dateStr"
               class="footer-count-cell"
               :class="{
-                'is-zero': dayCount(d.dateStr) === 0,
+                'is-zero': dayCount(d.dateStr) === 0 && !isCompLeaveDate(d.dateStr),
+                'is-comp-leave': isCompLeaveDate(d.dateStr),
                 'is-high': dayCount(d.dateStr) >= 5,
                 'is-today': d.dateStr === serverToday
               }"
+              :title="
+                isCompLeaveDate(d.dateStr)
+                  ? `调休 ${compLeaveCount(d.dateStr)} 人（免考勤，不计入值班人数）`
+                  : undefined
+              "
               @click="emit('selectDate', d.dateStr)"
             >
-              {{ dayCount(d.dateStr) }}
+              <template v-if="isCompLeaveDate(d.dateStr)">调{{ compLeaveCount(d.dateStr) }}</template>
+              <template v-else>{{ dayCount(d.dateStr) }}</template>
             </td>
             <td class="col-summary text-11px text-#9ca3af">人/日</td>
           </tr>
@@ -439,6 +510,21 @@ tfoot .col-sticky-left {
   color: #c27400;
 }
 
+.col-day-header.is-holiday-legal {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.col-day-header.is-holiday-festival {
+  background: #f5f3ff;
+  color: #6d28d9;
+}
+
+.col-day-header.is-holiday-makeup {
+  background: #f8fafc;
+  color: #334155;
+}
+
 .col-day-header.is-today {
   background: #646cff;
   color: #fff;
@@ -515,6 +601,18 @@ thead .col-summary {
   background: #fffdf5;
 }
 
+.col-day-cell.is-holiday-legal {
+  background: #fff1f2;
+}
+
+.col-day-cell.is-holiday-festival {
+  background: #f8f5ff;
+}
+
+.col-day-cell.is-holiday-makeup {
+  background: #ffffff;
+}
+
 .col-day-cell.is-today {
   background: #f5f6ff;
 }
@@ -565,6 +663,25 @@ thead .col-summary {
   border: 1.5px dashed #d97706;
   background: #fffbeb;
   color: #d97706;
+}
+
+.duty-cell-badge.is-comp-leave {
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+
+.legend-comp-tag {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #ccfbf1;
+  color: #0f766e;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.footer-count-cell.is-comp-leave {
+  background: #f0fdfa;
+  color: #0f766e;
 }
 
 .micro-badge {

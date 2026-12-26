@@ -117,6 +117,7 @@ export function fetchImportProjectHolidays(data: {
 }
 
 export async function fetchGetRangeHolidays(params: {
+  countryCode?: string;
   projectId?: string;
   deptProjectId?: number;
   startDate: string;

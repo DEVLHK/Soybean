@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { NButton } from 'naive-ui';
 import { getWeekdayFull } from '../shared/date';
-import { getActualDutyItems, getDayAttendanceCount } from '../shared/duty';
+import { getActualDutyItems, getDayAttendanceCount, isCompLeaveDay } from '../shared/duty';
 import type { ActualDutyDisplayItem } from '../shared/duty';
 
 defineOptions({ name: 'DutyHeroStrip' });
@@ -29,6 +29,8 @@ const weekdayText = computed(() => (props.serverToday ? getWeekdayFull(props.ser
 const shift = computed(() => (props.todayDay ? props.shiftMap.get(props.todayDay.shiftId) : undefined));
 const counts = computed(() => getDayAttendanceCount(props.todayDay));
 const items = computed(() => getActualDutyItems(props.todayDay, props.memberMap));
+/** 今日为调休班次：免考勤，不计入计划/签到人数 */
+const isCompLeaveToday = computed(() => isCompLeaveDay(props.todayDay, props.shiftMap));
 </script>
 
 <template>
@@ -36,7 +38,12 @@ const items = computed(() => getActualDutyItems(props.todayDay, props.memberMap)
     <div class="duty-hero-main">
       <div class="duty-hero-summary">
         <span>今日值班 · {{ serverToday }}（{{ weekdayText }}）</span>
-        <template v-if="todayDay && counts.planned > 0">
+        <template v-if="todayDay && isCompLeaveToday && items.length > 0">
+          <span>· 今日调休 {{ items.length }} 人（免考勤，不计入值班人数）</span>
+          <span v-if="shift">· {{ shift.shiftName }} ({{ shift.startTime }}-{{ shift.endTime }})</span>
+          <span v-if="todayDay.dayNote" class="text-#4b5563">· {{ todayDay.dayNote }}</span>
+        </template>
+        <template v-else-if="todayDay && counts.planned > 0">
           <span>· 计划 {{ counts.planned }} 人，实际已签到 {{ counts.actual }}/{{ counts.planned }} 人</span>
           <span v-if="shift">· {{ shift.shiftName }} ({{ shift.startTime }}-{{ shift.endTime }})</span>
           <span v-if="todayDay.dayNote" class="text-#4b5563">· {{ todayDay.dayNote }}</span>
@@ -46,6 +53,12 @@ const items = computed(() => getActualDutyItems(props.todayDay, props.memberMap)
 
       <div v-if="items.length > 0" class="duty-hero-capsules">
         <template v-for="item in items" :key="item.key">
+          <!-- 调休：免考勤，不显示签到按钮与考勤状态 -->
+          <div v-if="isCompLeaveToday" class="hero-pill is-comp-leave">
+            <span class="font-600">{{ item.empName }}</span>
+            <span>调休 · 免考勤</span>
+          </div>
+
           <!-- 已出勤（含替班已出勤） -->
           <div v-if="item.status === 'confirmed'" class="hero-pill is-confirmed">
             <span class="font-600">
@@ -99,6 +112,12 @@ const items = computed(() => getActualDutyItems(props.todayDay, props.memberMap)
 </template>
 
 <style scoped>
+.hero-pill.is-comp-leave {
+  background: #f0fdfa;
+  border: 1px solid #99f6e4;
+  color: #0f766e;
+}
+
 .duty-hero {
   display: flex;
   flex-wrap: wrap;

@@ -2,7 +2,13 @@
 import { computed } from 'vue';
 import { NCheckbox, NPopconfirm } from 'naive-ui';
 import { getMonthDays } from '../shared/date';
-import { dayMatchesMemberFilter, getActualDutyItems, getDayAttendanceCount } from '../shared/duty';
+import {
+  dayMatchesMemberFilter,
+  getActualDutyItems,
+  getDayAttendanceCount,
+  isCompLeaveDay,
+  isCompLeaveShift
+} from '../shared/duty';
 
 defineOptions({ name: 'DutyListView' });
 
@@ -34,10 +40,11 @@ const rows = computed(() => {
       const items = getActualDutyItems(day, props.memberMap);
       const counts = getDayAttendanceCount(day);
       const shift = day ? props.shiftMap.get(day.shiftId) : undefined;
-      return { ...d, day, items, counts, shift };
+      const compLeave = isCompLeaveDay(day, props.shiftMap);
+      return { ...d, day, items, counts, shift, compLeave };
     })
     .filter(r => {
-      if (props.onlyUnscheduled) return r.counts.planned === 0;
+      if (props.onlyUnscheduled) return r.counts.planned === 0 && !r.compLeave;
       if (props.filteredMemberIds) return dayMatchesMemberFilter(r.day, props.filteredMemberIds);
       return true;
     });
@@ -79,19 +86,22 @@ const rows = computed(() => {
               </span>
             </td>
             <td>
-              <div v-if="r.items.length > 0" class="flex flex-wrap gap-6px">
+              <div v-if="r.items.length > 0" class="flex flex-wrap items-center gap-6px">
+                <span v-if="r.compLeave" class="list-comp-label">调休 · 免考勤</span>
                 <span
                   v-for="item in r.items"
                   :key="item.key"
                   class="list-member-pill"
+                  :title="r.compLeave ? '调休 · 免考勤' : undefined"
                   :class="{
-                    'is-confirmed': item.status === 'confirmed',
-                    'is-absent': item.status === 'absent',
-                    'is-sub-pending': item.status === 'pending' && item.isSubstitute,
-                    'is-pending': item.status === 'pending' && !item.isSubstitute
+                    'is-comp-leave': r.compLeave,
+                    'is-confirmed': !r.compLeave && item.status === 'confirmed',
+                    'is-absent': !r.compLeave && item.status === 'absent',
+                    'is-sub-pending': !r.compLeave && item.status === 'pending' && item.isSubstitute,
+                    'is-pending': !r.compLeave && item.status === 'pending' && !item.isSubstitute
                   }"
                 >
-                  <span :class="{ 'line-through': item.status === 'absent' }">
+                  <span :class="{ 'line-through': !r.compLeave && item.status === 'absent' }">
                     {{ item.isSubstitute ? `${item.empName}（替${item.origEmpName}）` : item.empName }}
                   </span>
                   <button
@@ -102,15 +112,20 @@ const rows = computed(() => {
                   >
                     图({{ item.proofs.length }})
                   </button>
-                  <span v-if="item.status === 'confirmed'" class="list-micro is-green">✓</span>
-                  <span v-else-if="item.status === 'absent'" class="list-micro is-red">×</span>
+                  <template v-if="!r.compLeave">
+                    <span v-if="item.status === 'confirmed'" class="list-micro is-green">✓</span>
+                    <span v-else-if="item.status === 'absent'" class="list-micro is-red">×</span>
+                  </template>
                 </span>
               </div>
               <span v-else class="text-12px text-#c21d2e">未排班</span>
             </td>
             <td class="text-center whitespace-nowrap">
+              <span v-if="r.compLeave && r.items.length > 0" class="font-600 text-#0f766e">
+                调休 {{ r.items.length }} 人
+              </span>
               <span
-                v-if="r.counts.planned > 0"
+                v-else-if="r.counts.planned > 0"
                 class="font-600"
                 :class="r.counts.actual === r.counts.planned ? 'text-#009957' : 'text-#374151'"
               >
@@ -121,6 +136,7 @@ const rows = computed(() => {
             <td class="text-12px text-#4b5563">
               <template v-if="r.shift">
                 {{ r.shift.shiftName }} ({{ r.shift.startTime }}-{{ r.shift.endTime }})
+                <span v-if="isCompLeaveShift(r.shift)" class="list-comp-label">免考勤</span>
               </template>
               <span v-else class="text-#9ca3af">—</span>
             </td>
@@ -129,7 +145,9 @@ const rows = computed(() => {
             </td>
             <td class="text-center whitespace-nowrap">
               <div class="inline-flex items-center gap-10px">
-                <button type="button" class="op-link is-primary" @click="emit('selectDate', r.dateStr)">编辑</button>
+                <button type="button" class="op-link is-primary" @click="emit('selectDate', r.dateStr)">
+                  {{ r.compLeave ? (canSchedule ? '编辑' : '查看') : '编辑' }}
+                </button>
                 <NPopconfirm
                   v-if="canSchedule && r.counts.planned > 0"
                   positive-text="确认清空"
@@ -256,6 +274,22 @@ const rows = computed(() => {
   border: 1px dashed #f59e0b;
   background: #fffbeb;
   color: #b45309;
+}
+
+.list-member-pill.is-comp-leave {
+  border: 1px solid #99f6e4;
+  background: #f0fdfa;
+  color: #0f766e;
+}
+
+.list-comp-label {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #ccfbf1;
+  color: #0f766e;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .list-member-pill.is-absent {

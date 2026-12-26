@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue';
-import { NButton, NInput, NModal, NPopconfirm } from 'naive-ui';
+import { onMounted, reactive, ref } from 'vue';
+import { NButton, NInput, NModal, NPopconfirm, NRadioButton, NRadioGroup } from 'naive-ui';
 import { fetchDeleteDutyShift, fetchSaveDutyShift } from '@/service/api';
+import { fetchGetCommonCodeOptions } from '@/service/api/common-code';
 import { SHIFT_PRESET_COLORS } from '../shared/constants';
 
 defineOptions({ name: 'DutyShiftModal' });
@@ -19,6 +20,29 @@ const emit = defineEmits<{
   changed: [];
 }>();
 
+/** 班次类型选项：来源 common_code(DUTY_SHIFT_TYPE)，无记录时最小兜底 */
+const shiftTypeOptions = ref<{ label: string; value: Api.ProjectDuty.ShiftType }[]>([
+  { label: '值班', value: 'duty' },
+  { label: '调休', value: 'comp_leave' }
+]);
+
+onMounted(async () => {
+  const { data } = await fetchGetCommonCodeOptions('DUTY_SHIFT_TYPE');
+  const opts = data
+    .filter(x => x.code === 'duty' || x.code === 'comp_leave')
+    .map(x => ({ label: x.cnDescription || x.code, value: x.code as Api.ProjectDuty.ShiftType }));
+  if (opts.length > 0) shiftTypeOptions.value = opts;
+});
+
+function isCompLeave(s: Api.ProjectDuty.ShiftItem) {
+  return s.shiftType === 'comp_leave';
+}
+
+function shiftTypeLabel(s: Api.ProjectDuty.ShiftItem) {
+  const t = s.shiftType ?? 'duty';
+  return shiftTypeOptions.value.find(o => o.value === t)?.label ?? (t === 'comp_leave' ? '调休' : '值班');
+}
+
 const editingId = ref<number | null>(null);
 const saving = ref(false);
 const form = reactive({
@@ -26,7 +50,8 @@ const form = reactive({
   shortLabel: '',
   startTime: '09:00',
   endTime: '18:00',
-  color: SHIFT_PRESET_COLORS[0] as string
+  color: SHIFT_PRESET_COLORS[0] as string,
+  shiftType: 'duty' as Api.ProjectDuty.ShiftType
 });
 
 function resetForm() {
@@ -36,6 +61,7 @@ function resetForm() {
   form.startTime = '09:00';
   form.endTime = '18:00';
   form.color = SHIFT_PRESET_COLORS[0];
+  form.shiftType = 'duty';
 }
 
 function startEdit(shift: Api.ProjectDuty.ShiftItem) {
@@ -45,6 +71,7 @@ function startEdit(shift: Api.ProjectDuty.ShiftItem) {
   form.startTime = shift.startTime;
   form.endTime = shift.endTime;
   form.color = shift.color;
+  form.shiftType = shift.shiftType ?? 'duty';
 }
 
 async function handleSubmit() {
@@ -71,7 +98,8 @@ async function handleSubmit() {
       shortLabel: form.shortLabel.trim().slice(0, 1),
       startTime: form.startTime,
       endTime: form.endTime,
-      color: form.color
+      color: form.color,
+      shiftType: form.shiftType
     });
     if (!error) {
       window.$message?.success(editingId.value ? '班次已更新' : '班次已添加');
@@ -118,7 +146,11 @@ async function handleDelete(shift: Api.ProjectDuty.ShiftItem) {
         <div class="flex items-center gap-10px">
           <span class="shift-badge" :style="{ backgroundColor: s.color }">{{ s.shortLabel }}</span>
           <div>
-            <div class="text-13px font-600 text-#1f2937">{{ s.shiftName }}</div>
+            <div class="flex items-center gap-6px">
+              <span class="text-13px font-600 text-#1f2937">{{ s.shiftName }}</span>
+              <span class="shift-type-tag" :class="{ 'is-comp': isCompLeave(s) }">{{ shiftTypeLabel(s) }}</span>
+              <span v-if="isCompLeave(s)" class="text-11px text-#0f766e">调休免考勤、不计入加班/值班天数</span>
+            </div>
             <div class="text-11px text-#9ca3af">当天 {{ s.startTime }} - {{ s.endTime }}</div>
           </div>
         </div>
@@ -158,6 +190,19 @@ async function handleDelete(shift: Api.ProjectDuty.ShiftItem) {
         <div>
           <div class="text-12px text-#4b5563 mb-4px">当天结束时间</div>
           <input v-model="form.endTime" type="time" class="time-input" />
+        </div>
+      </div>
+
+      <div class="mt-12px">
+        <div class="text-12px text-#4b5563 mb-4px">班次类型</div>
+        <div class="flex items-center gap-10px flex-wrap">
+          <NRadioGroup v-model:value="form.shiftType" size="small">
+            <NRadioButton v-for="o in shiftTypeOptions" :key="o.value" :value="o.value">{{ o.label }}</NRadioButton>
+          </NRadioGroup>
+          <span v-if="form.shiftType === 'comp_leave'" class="text-11px text-#0f766e">
+            调休免考勤、不计入加班/值班天数（统计中单列「调休天数」）
+          </span>
+          <span v-else class="text-11px text-#9ca3af">值班班次需考勤核销，计入值班/加班天数</span>
         </div>
       </div>
 
@@ -209,6 +254,21 @@ async function handleDelete(shift: Api.ProjectDuty.ShiftItem) {
   color: #fff;
   font-size: 13px;
   font-weight: 700;
+}
+
+.shift-type-tag {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #4f46e5;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.shift-type-tag.is-comp {
+  background: #ccfbf1;
+  color: #0f766e;
 }
 
 .shift-op {

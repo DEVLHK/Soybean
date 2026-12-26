@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import type { RangeHolidayBadge } from '@/service/api/project-holiday';
 import { getWeekDays } from '../shared/date';
-import { getActualDutyItems, getDayAttendanceCount } from '../shared/duty';
+import { getActualDutyItems, getDayAttendanceCount, isCompLeaveDay } from '../shared/duty';
 import { getHolidayBadgeStyle } from '../shared/holiday-badge';
 
 defineOptions({ name: 'DutyWeekView' });
@@ -13,6 +13,7 @@ interface Props {
   selectedDate: string | null;
   dayMap: Map<string, Api.ProjectDuty.DayItem>;
   memberMap: Map<number, Api.ProjectDuty.MemberItem>;
+  shiftMap: Map<number, Api.ProjectDuty.ShiftItem>;
   filteredMemberIds: Set<number> | null;
   holidayMap?: Record<string, RangeHolidayBadge>;
 }
@@ -25,6 +26,15 @@ const emit = defineEmits<{
 }>();
 
 const days = computed(() => getWeekDays(props.weekMonday));
+
+/** 当日为调休班次（免考勤） */
+function isCompLeaveDate(dateStr: string): boolean {
+  return isCompLeaveDay(props.dayMap.get(dateStr), props.shiftMap);
+}
+
+function compLeaveCount(dateStr: string): number {
+  return props.dayMap.get(dateStr)?.records.length ?? 0;
+}
 
 function filteredItems(dateStr: string) {
   const all = getActualDutyItems(props.dayMap.get(dateStr), props.memberMap);
@@ -72,7 +82,14 @@ function filteredItems(dateStr: string) {
             </span>
           </div>
         </div>
-        <span class="week-count-pill">
+        <span
+          v-if="isCompLeaveDate(d.dateStr)"
+          class="week-count-pill is-comp-leave"
+          title="调休人数（免考勤，不计入值班人数）"
+        >
+          调休 {{ compLeaveCount(d.dateStr) }}人
+        </span>
+        <span v-else class="week-count-pill">
           {{ getDayAttendanceCount(dayMap.get(d.dateStr)).actual }}/{{
             getDayAttendanceCount(dayMap.get(d.dateStr)).planned
           }}人
@@ -89,17 +106,23 @@ function filteredItems(dateStr: string) {
           :key="item.key"
           class="week-member-card"
           :class="{
-            'is-confirmed': item.status === 'confirmed',
-            'is-absent': item.status === 'absent',
-            'is-sub-pending': item.status === 'pending' && item.isSubstitute,
-            'is-pending': item.status === 'pending' && !item.isSubstitute
+            'is-comp-leave': isCompLeaveDate(d.dateStr),
+            'is-confirmed': !isCompLeaveDate(d.dateStr) && item.status === 'confirmed',
+            'is-absent': !isCompLeaveDate(d.dateStr) && item.status === 'absent',
+            'is-sub-pending': !isCompLeaveDate(d.dateStr) && item.status === 'pending' && item.isSubstitute,
+            'is-pending': !isCompLeaveDate(d.dateStr) && item.status === 'pending' && !item.isSubstitute
           }"
         >
-          <span v-if="item.status === 'confirmed'" class="week-micro-badge is-green">✓</span>
-          <span v-else-if="item.status === 'absent'" class="week-micro-badge is-red">×</span>
+          <template v-if="!isCompLeaveDate(d.dateStr)">
+            <span v-if="item.status === 'confirmed'" class="week-micro-badge is-green">✓</span>
+            <span v-else-if="item.status === 'absent'" class="week-micro-badge is-red">×</span>
+          </template>
 
           <div class="week-card-top">
-            <span class="week-card-name" :class="{ 'line-through': item.status === 'absent' }">
+            <span
+              class="week-card-name"
+              :class="{ 'line-through': !isCompLeaveDate(d.dateStr) && item.status === 'absent' }"
+            >
               {{ item.isSubstitute ? `${item.empName}（替${item.origEmpName}）` : item.empName }}
             </span>
             <button
@@ -114,7 +137,8 @@ function filteredItems(dateStr: string) {
 
           <div class="week-card-sub">
             {{ item.groupName }} ·
-            <template v-if="item.status === 'confirmed'">
+            <template v-if="isCompLeaveDate(d.dateStr)">调休 · 免考勤</template>
+            <template v-else-if="item.status === 'confirmed'">
               {{ item.isSubstitute ? '替班已出勤' : '已出勤' }} {{ item.checkInTime }}
             </template>
             <template v-else-if="item.status === 'absent'">未出勤</template>
@@ -133,6 +157,23 @@ function filteredItems(dateStr: string) {
 </template>
 
 <style scoped>
+.week-member-card.is-comp-leave {
+  border: 1px solid #99f6e4;
+  border-left: 3px solid #0d9488;
+  background: #f0fdfa;
+  color: #0f766e;
+}
+
+.week-count-pill.is-comp-leave {
+  background: #ccfbf1;
+  color: #0f766e;
+}
+
+.week-col-header.is-today .week-count-pill.is-comp-leave {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+
 .duty-week-grid {
   height: 100%;
   min-height: 0;

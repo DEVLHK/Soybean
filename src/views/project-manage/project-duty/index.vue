@@ -122,7 +122,7 @@ const computedStats = computed(() => {
   if (remoteStats.value && remoteStats.value.length > 0) return remoteStats.value;
   const monthFilter =
     viewMode.value === 'matrix' && matrixRangeMode.value === 'rolling' ? undefined : currentMonth.value;
-  return computeMonthStats(members.value, rosterDays.value, monthFilter);
+  return computeMonthStats(members.value, rosterDays.value, monthFilter, shiftMap.value);
 });
 
 const statsMap = computed(() => {
@@ -203,13 +203,14 @@ async function loadRoster() {
               month: currentMonth.value
             };
 
+    const [mYear, mMonth] = currentMonth.value.split('-').map(Number);
+    const monthLastDay = mYear && mMonth ? String(new Date(mYear, mMonth, 0).getDate()).padStart(2, '0') : '31';
     const hStart = params.startDate || `${currentMonth.value}-01`;
-    const hEnd = params.endDate || `${currentMonth.value}-31`;
+    const hEnd = params.endDate || `${currentMonth.value}-${monthLastDay}`;
     const [{ data, error }, hRes] = await Promise.all([
       fetchGetDutyMonthRoster(params),
       fetchGetRangeHolidays({
-        deptProjectId: projectId.value,
-        projectId: projectContext.activeProject?.projectId || undefined,
+        countryCode: 'CN',
         startDate: hStart,
         endDate: hEnd
       })
@@ -518,6 +519,7 @@ onMounted(async () => {
             :selected-date="selectedDate"
             :day-map="dayMap"
             :member-map="memberMap"
+            :shift-map="shiftMap"
             :filtered-member-ids="filteredMemberIds"
             :holiday-map="holidayMap"
             @select-date="(d: string) => (selectedDate = d)"
@@ -531,6 +533,7 @@ onMounted(async () => {
             :selected-date="selectedDate"
             :day-map="dayMap"
             :member-map="memberMap"
+            :shift-map="shiftMap"
             :filtered-member-ids="filteredMemberIds"
             :holiday-map="holidayMap"
             @select-date="(d: string) => (selectedDate = d)"

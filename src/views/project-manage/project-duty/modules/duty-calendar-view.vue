@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import type { RangeHolidayBadge } from '@/service/api/project-holiday';
 import { WEEK_HEADER_MON } from '../shared/constants';
 import { getCalendarCells } from '../shared/date';
-import { getActualDutyItems, getDayAttendanceCount } from '../shared/duty';
+import { getActualDutyItems, getDayAttendanceCount, isCompLeaveDay } from '../shared/duty';
 import { getHolidayBadgeStyle } from '../shared/holiday-badge';
 
 defineOptions({ name: 'DutyCalendarView' });
@@ -14,6 +14,7 @@ interface Props {
   selectedDate: string | null;
   dayMap: Map<string, Api.ProjectDuty.DayItem>;
   memberMap: Map<number, Api.ProjectDuty.MemberItem>;
+  shiftMap: Map<number, Api.ProjectDuty.ShiftItem>;
   filteredMemberIds: Set<number> | null;
   holidayMap?: Record<string, RangeHolidayBadge>;
 }
@@ -25,6 +26,15 @@ const emit = defineEmits<{
 }>();
 
 const cells = computed(() => getCalendarCells(props.currentMonth));
+
+/** 当日为调休班次（免考勤） */
+function isCompLeaveDate(dateStr: string): boolean {
+  return isCompLeaveDay(props.dayMap.get(dateStr), props.shiftMap);
+}
+
+function compLeaveCount(dateStr: string): number {
+  return props.dayMap.get(dateStr)?.records.length ?? 0;
+}
 
 function cellItems(dateStr: string) {
   const all = getActualDutyItems(props.dayMap.get(dateStr), props.memberMap);
@@ -88,7 +98,14 @@ function cellItems(dateStr: string) {
 
             <div class="flex items-center gap-4px">
               <span
-                v-if="getDayAttendanceCount(dayMap.get(cell.dateStr)).planned > 0"
+                v-if="isCompLeaveDate(cell.dateStr) && compLeaveCount(cell.dateStr) > 0"
+                class="cal-count-tag is-comp-leave"
+                title="调休人数（免考勤，不计入值班人数）"
+              >
+                调休 {{ compLeaveCount(cell.dateStr) }}人
+              </span>
+              <span
+                v-else-if="getDayAttendanceCount(dayMap.get(cell.dateStr)).planned > 0"
                 class="cal-count-tag"
                 :class="{
                   'is-full':
@@ -110,17 +127,22 @@ function cellItems(dateStr: string) {
               :key="item.key"
               class="cal-member-pill"
               :class="{
-                'is-confirmed': item.status === 'confirmed',
-                'is-absent': item.status === 'absent',
-                'is-sub-pending': item.status === 'pending' && item.isSubstitute,
-                'is-pending': item.status === 'pending' && !item.isSubstitute
+                'is-comp-leave': isCompLeaveDate(cell.dateStr),
+                'is-confirmed': !isCompLeaveDate(cell.dateStr) && item.status === 'confirmed',
+                'is-absent': !isCompLeaveDate(cell.dateStr) && item.status === 'absent',
+                'is-sub-pending': !isCompLeaveDate(cell.dateStr) && item.status === 'pending' && item.isSubstitute,
+                'is-pending': !isCompLeaveDate(cell.dateStr) && item.status === 'pending' && !item.isSubstitute
               }"
+              :title="isCompLeaveDate(cell.dateStr) ? '调休 · 免考勤' : undefined"
             >
-              <span :class="{ 'line-through': item.status === 'absent' }">
+              <span :class="{ 'line-through': !isCompLeaveDate(cell.dateStr) && item.status === 'absent' }">
                 {{ item.isSubstitute ? `${item.empName}(替)` : item.empName }}
               </span>
-              <span v-if="item.status === 'confirmed'" class="cal-micro is-green">✓</span>
-              <span v-else-if="item.status === 'absent'" class="cal-micro is-red">×</span>
+              <template v-if="!isCompLeaveDate(cell.dateStr)">
+                <span v-if="item.status === 'confirmed'" class="cal-micro is-green">✓</span>
+                <span v-else-if="item.status === 'absent'" class="cal-micro is-red">×</span>
+              </template>
+              <span v-else class="cal-comp-text">调休</span>
             </span>
 
             <span v-if="cellItems(cell.dateStr).length > 3" class="cal-more-pill">
@@ -140,6 +162,23 @@ function cellItems(dateStr: string) {
 </template>
 
 <style scoped>
+.cal-member-pill.is-comp-leave {
+  border: 1px solid #99f6e4;
+  background: #f0fdfa;
+  color: #0f766e;
+}
+
+.cal-comp-text {
+  margin-left: 3px;
+  font-size: 10px;
+  opacity: 0.85;
+}
+
+.cal-count-tag.is-comp-leave {
+  background: #ccfbf1;
+  color: #0f766e;
+}
+
 .duty-cal-card {
   height: 100%;
   min-height: 0;

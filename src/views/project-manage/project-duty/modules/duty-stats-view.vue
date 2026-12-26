@@ -36,7 +36,7 @@ function pct(val: number): string {
     <div class="duty-stats-header">
       <div class="text-14px font-700 text-#1f2937">{{ formatMonthLabel(currentMonth) }}值班计划与实际出勤统计</div>
       <div class="text-12px text-#6b7280 mt-2px">
-        对比每位成员的「计划排班天数」与「实际值班天数」（含替班出勤），便于核算调休与值班补贴
+        对比每位成员的「计划排班天数」与「实际值班天数」（含替班出勤），便于核算调休与值班补贴；调休班次免考勤，不计入各项值班天数，单列「调休天数」
       </div>
     </div>
 
@@ -51,6 +51,7 @@ function pct(val: number): string {
             <th class="w-110px">未出勤</th>
             <th class="w-125px">替班出勤</th>
             <th class="w-140px">实际含周末</th>
+            <th class="w-125px" title="调休班次排班天数：免考勤，不计入计划/实际/未出勤/替班/周末">调休天数</th>
             <th class="w-190px">实际 / 计划对比</th>
           </tr>
         </thead>
@@ -65,6 +66,9 @@ function pct(val: number): string {
             <td :class="s.weekendActualDays > 0 ? 'font-600 text-#c27400' : 'text-#6b7280'">
               {{ s.weekendActualDays }} 天
             </td>
+            <td :class="(s.compLeaveDays ?? 0) > 0 ? 'font-600 text-#0f766e' : 'text-#6b7280'">
+              {{ s.compLeaveDays ?? 0 }} 天
+            </td>
             <td>
               <div class="progress-track">
                 <div class="progress-planned" :style="{ width: pct(s.plannedDays) }" />
@@ -73,7 +77,7 @@ function pct(val: number): string {
             </td>
           </tr>
           <tr v-if="visibleStats.length === 0">
-            <td colspan="8" class="py-32px text-center text-13px text-#9ca3af">暂无统计数据</td>
+            <td colspan="9" class="py-32px text-center text-13px text-#9ca3af">暂无统计数据</td>
           </tr>
         </tbody>
       </table>

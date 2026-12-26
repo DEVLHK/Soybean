@@ -4,7 +4,7 @@ import { NButton, NCheckbox, NInput, NPopconfirm, NSelect } from 'naive-ui';
 import { fetchDeleteDutyProof, fetchUploadDutyProof } from '@/service/api';
 import { PROOF_MAX_COUNT } from '../shared/constants';
 import { isWeekendDate, nowHHmm } from '../shared/date';
-import { resolveProofUrl, validateProofFile } from '../shared/duty';
+import { isCompLeaveShift, resolveProofUrl, validateProofFile } from '../shared/duty';
 
 defineOptions({ name: 'DutyDayEditor' });
 
@@ -58,10 +58,27 @@ const memberMap = computed(() => {
 
 const shiftOptions = computed(() =>
   props.shifts.map(s => ({
-    label: `${s.shiftName} (${s.startTime}-${s.endTime})`,
+    label: `${s.shiftName} (${s.startTime}-${s.endTime})${isCompLeaveShift(s) ? ' · 调休免考勤' : ''}`,
     value: s.id
   }))
 );
+
+/** 当前选中班次是否为调休：当日所有人员免考勤 */
+const isCompLeaveSelected = computed(() => isCompLeaveShift(props.shifts.find(s => s.id === selectedShiftId.value)));
+
+/** 切到调休班次时，把草稿中的考勤状态复位为待确认并清除替班，避免保存被后端拒绝 */
+watch(isCompLeaveSelected, val => {
+  if (!val) return;
+  for (const rec of draftMap.values()) {
+    rec.status = 'pending';
+    rec.checkInTime = '';
+    rec.substituteEmployeeId = null;
+    rec.subStatus = 'pending';
+    rec.subCheckInTime = '';
+    rec.subNote = '';
+    rec.subProofs = [];
+  }
+});
 
 function syncFromProps() {
   draftMap.clear();
@@ -244,6 +261,21 @@ function handleSave() {
   const records: Api.ProjectDuty.SaveRecordItem[] = [];
   for (const rec of draftMap.values()) {
     const origName = memberMap.value.get(rec.employeeId)?.empName ?? `成员#${rec.employeeId}`;
+    if (isCompLeaveSelected.value) {
+      records.push({
+        employeeId: rec.employeeId,
+        status: 'pending',
+        checkInTime: '',
+        note: rec.note,
+        proofIds: [],
+        substituteEmployeeId: null,
+        subStatus: 'pending',
+        subCheckInTime: '',
+        subNote: '',
+        subProofIds: []
+      });
+      continue;
+    }
 
     if (rec.status === 'confirmed' && rec.proofs.length === 0) {
       window.$message?.warning(`「${origName}」已标记为已出勤，请至少上传 1 张值班截图凭证`);
@@ -296,14 +328,17 @@ function handleSave() {
       <div>
         <div class="text-15px font-700 text-#1f2937">{{ dutyDate }} 排班与出勤核销</div>
         <div class="text-11px text-#9ca3af mt-2px">
-          {{ isWeekend ? '周末' : '工作日' }} · 勾选计划人员并核销实际出勤状态
+          {{ isWeekend ? '周末' : '工作日' }} ·
+          {{ isCompLeaveSelected ? '调休班次：免考勤，不计入值班/加班天数' : '勾选计划人员并核销实际出勤状态' }}
         </div>
       </div>
       <button type="button" class="editor-close" title="关闭" @click="emit('close')">✕</button>
     </div>
 
     <div class="editor-section-bar">
-      <span class="text-12px font-600 text-#374151">值班人员（已选 {{ selectedCount }} 人）</span>
+      <span class="text-12px font-600 text-#374151">
+        {{ isCompLeaveSelected ? '调休人员' : '值班人员' }}（已选 {{ selectedCount }} 人）
+      </span>
       <div v-if="canSchedule" class="flex items-center gap-10px text-12px">
         <button type="button" class="text-link" @click="selectAllMembers">全选</button>
         <button type="button" class="text-link text-#6b7280" @click="clearAllMembers">清空</button>
@@ -329,8 +364,22 @@ function handleSave() {
             <span class="text-11px text-#9ca3af">{{ m.groupName }}</span>
           </div>
 
+          <!-- 调休：免考勤，仅展示标识与简记 -->
+          <template v-if="draftMap.has(m.employeeId) && isCompLeaveSelected">
+            <div class="mt-8px">
+              <span class="comp-leave-tag">调休 · 免考勤</span>
+            </div>
+            <NInput
+              :value="draftMap.get(m.employeeId)!.note"
+              size="small"
+              class="mt-8px"
+              placeholder="调休简记（选填）"
+              @update:value="val => (draftMap.get(m.employeeId)!.note = val)"
+            />
+          </template>
+
           <!-- 原排班人 4 态核销区 -->
-          <template v-if="draftMap.has(m.employeeId)">
+          <template v-else-if="draftMap.has(m.employeeId)">
             <div class="status-pills mt-8px">
               <button
                 v-for="st in SELF_STATUS_OPTIONS"
@@ -419,7 +468,7 @@ function handleSave() {
 
         <!-- 2. 自动联动：该成员被任意原排班人选为替班人时，直接在此高亮展示其替班考勤与传图区（绝不留空！） -->
         <div
-          v-for="origRec in substituteTasksByEmp.get(m.employeeId) ?? []"
+          v-for="origRec in isCompLeaveSelected ? [] : (substituteTasksByEmp.get(m.employeeId) ?? [])"
           :key="`sub-task-${origRec.employeeId}-${m.employeeId}`"
           class="sub-member-card"
         >
@@ -533,7 +582,7 @@ function handleSave() {
           :disabled="!canEditStatus"
           @click="handleSave"
         >
-          保存排班（{{ selectedCount }}人）
+          {{ isCompLeaveSelected ? '保存调休' : '保存排班' }}（{{ selectedCount }}人）
         </NButton>
         <NPopconfirm v-if="canSchedule" positive-text="确认清空" negative-text="取消" @positive-click="emit('clear')">
           <template #trigger>
@@ -644,6 +693,16 @@ function handleSave() {
   color: #fff;
   font-size: 11px;
   font-weight: 700;
+}
+
+.comp-leave-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ccfbf1;
+  color: #0f766e;
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .sub-for-tag {
