@@ -95,6 +95,7 @@ declare namespace Api {
       deptProjectId: number;
       dutyDate: string;
       employeeId: number;
+      shiftId?: number;
     }
 
     interface ToggleMatrixCellOutput {

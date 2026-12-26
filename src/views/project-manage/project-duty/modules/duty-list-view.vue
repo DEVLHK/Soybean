@@ -12,7 +12,7 @@ interface Props {
   dayMap: Map<string, Api.ProjectDuty.DayItem>;
   shiftMap: Map<number, Api.ProjectDuty.ShiftItem>;
   memberMap: Map<number, Api.ProjectDuty.MemberItem>;
-  filterMemberId: number | null;
+  filteredMemberIds: Set<number> | null;
   onlyUnscheduled: boolean;
   canSchedule: boolean;
 }
@@ -38,7 +38,7 @@ const rows = computed(() => {
     })
     .filter(r => {
       if (props.onlyUnscheduled) return r.counts.planned === 0;
-      if (props.filterMemberId) return dayMatchesMemberFilter(r.day, props.filterMemberId);
+      if (props.filteredMemberIds) return dayMatchesMemberFilter(r.day, props.filteredMemberIds);
       return true;
     });
 });
@@ -53,7 +53,7 @@ const rows = computed(() => {
       </NCheckbox>
     </div>
 
-    <div class="overflow-x-auto">
+    <div class="duty-list-scroll">
       <table class="duty-list-table">
         <thead>
           <tr>
@@ -152,6 +152,10 @@ const rows = computed(() => {
 
 <style scoped>
 .duty-list-card {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   background: #fff;
   border: 1px solid #e5e7eb;
   border-radius: 10px;
@@ -159,6 +163,7 @@ const rows = computed(() => {
 }
 
 .duty-list-bar {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -167,13 +172,23 @@ const rows = computed(() => {
   background: #fafafa;
 }
 
+.duty-list-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
 .duty-list-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: 12px;
 }
 
 .duty-list-table th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
   padding: 10px 12px;
   text-align: left;
   font-weight: 600;

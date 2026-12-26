@@ -1,36 +1,46 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { getMonthDays } from '../shared/date';
+import { getDateRangeDays, getMonthDays } from '../shared/date';
 import { getMatrixCellVisual } from '../shared/duty';
 
 defineOptions({ name: 'DutyMatrixView' });
 
 interface Props {
   currentMonth: string;
+  rangeMode: 'rolling' | 'month';
+  startDate: string;
   serverToday: string;
   selectedDate: string | null;
   members: Api.ProjectDuty.MemberItem[];
   shifts: Api.ProjectDuty.ShiftItem[];
+  activeShiftId: number | null;
   dayMap: Map<string, Api.ProjectDuty.DayItem>;
   shiftMap: Map<number, Api.ProjectDuty.ShiftItem>;
   memberMap: Map<number, Api.ProjectDuty.MemberItem>;
   statsMap: Map<number, Api.ProjectDuty.StatItem>;
-  filterMemberId: number | null;
+  filteredMemberIds: Set<number> | null;
   canSchedule: boolean;
 }
 
 const props = defineProps<Props>();
 
 const emit = defineEmits<{
+  'update:activeShiftId': [shiftId: number];
   toggleCell: [dutyDate: string, employeeId: number];
   selectDate: [dutyDate: string];
 }>();
 
-const monthDays = computed(() => getMonthDays(props.currentMonth));
+const activeShiftName = computed(
+  () => props.shifts.find(s => s.id === props.activeShiftId)?.shiftName ?? props.shifts[0]?.shiftName ?? '默认班次'
+);
+
+const monthDays = computed(() =>
+  props.rangeMode === 'rolling' ? getDateRangeDays(props.startDate, 30) : getMonthDays(props.currentMonth)
+);
 
 const visibleMembers = computed(() => {
-  if (!props.filterMemberId) return props.members;
-  return props.members.filter(m => m.employeeId === props.filterMemberId);
+  if (!props.filteredMemberIds) return props.members;
+  return props.members.filter(m => props.filteredMemberIds!.has(m.employeeId));
 });
 
 function dayCount(dateStr: string): number {
@@ -54,13 +64,30 @@ function onCellClick(dateStr: string, empId: number) {
 <template>
   <div class="duty-matrix-card">
     <div class="duty-matrix-legend">
-      <span class="text-12px text-#6b7280">操作提示：点交叉格快速排班；点顶部日期表头打开出勤核销与班次抽屉。</span>
+      <span class="text-12px text-#6b7280">
+        快速排班：点击右侧班次切换（当前：
+        <strong class="text-#374151">{{ activeShiftName }}</strong>
+        ），再点交叉格部署；点日期表头打开考勤抽屉。
+      </span>
 
       <div class="duty-legend-items">
-        <div v-for="s in shifts" :key="s.id" class="legend-chip">
+        <button
+          v-for="s in shifts"
+          :key="s.id"
+          type="button"
+          class="legend-chip legend-shift-btn"
+          :class="{ 'is-active': s.id === activeShiftId }"
+          :style="
+            s.id === activeShiftId
+              ? { borderColor: s.color, backgroundColor: `${s.color}16`, color: s.color }
+              : undefined
+          "
+          :title="`点击选择「${s.shiftName}」(${s.startTime}-${s.endTime}) 进行快速排班`"
+          @click="emit('update:activeShiftId', s.id)"
+        >
           <span class="legend-shift-box" :style="{ backgroundColor: s.color }">{{ s.shortLabel }}</span>
           <span>{{ s.shiftName }}</span>
-        </div>
+        </button>
 
         <span class="legend-divider">|</span>
 
@@ -116,7 +143,7 @@ function onCellClick(dateStr: string, empId: number) {
           <tr>
             <th class="col-sticky-left">成员 / 分组</th>
             <th
-              v-for="d in monthDays"
+              v-for="(d, idx) in monthDays"
               :key="d.dateStr"
               class="col-day-header"
               :class="{
@@ -127,7 +154,9 @@ function onCellClick(dateStr: string, empId: number) {
               title="点击打开当日排班与出勤核销"
               @click="emit('selectDate', d.dateStr)"
             >
-              <div class="day-num">{{ d.day }}</div>
+              <div class="day-num">
+                {{ rangeMode === 'rolling' && (idx === 0 || d.day === 1) ? `${d.month}/${d.day}` : d.day }}
+              </div>
               <div class="day-wd">{{ d.weekdayShort }}</div>
             </th>
             <th class="col-summary">实/计</th>
@@ -243,6 +272,10 @@ function onCellClick(dateStr: string, empId: number) {
 
 <style scoped>
 .duty-matrix-card {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   background: #fff;
   border: 1px solid #e5e7eb;
   border-radius: 10px;
@@ -251,6 +284,7 @@ function onCellClick(dateStr: string, empId: number) {
 }
 
 .duty-matrix-legend {
+  flex-shrink: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -276,6 +310,27 @@ function onCellClick(dateStr: string, empId: number) {
   gap: 5px;
 }
 
+.legend-shift-btn {
+  padding: 2px 8px 2px 4px;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  background: #fff;
+  color: #4b5563;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.legend-shift-btn:hover {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+}
+
+.legend-shift-btn.is-active {
+  font-weight: 600;
+  box-shadow: 0 0 0 1px currentColor;
+}
+
 .legend-shift-box {
   display: inline-flex;
   align-items: center;
@@ -293,15 +348,31 @@ function onCellClick(dateStr: string, empId: number) {
 }
 
 .duty-matrix-scroll {
-  overflow-x: auto;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
   width: 100%;
 }
 
 .duty-matrix-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   table-layout: fixed;
   font-size: 12px;
+}
+
+.duty-matrix-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+}
+
+.duty-matrix-table tfoot td {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  box-shadow: inset 0 1px 0 #e5e7eb;
 }
 
 .col-sticky-left {
@@ -318,9 +389,17 @@ function onCellClick(dateStr: string, empId: number) {
 }
 
 thead .col-sticky-left {
+  top: 0;
+  z-index: 6;
   background: #f9fafb;
   font-weight: 600;
   color: #4b5563;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+tfoot .col-sticky-left {
+  bottom: 0;
+  z-index: 6;
 }
 
 .col-day-header {
@@ -377,9 +456,12 @@ thead .col-sticky-left {
 }
 
 thead .col-summary {
+  top: 0;
+  z-index: 5;
   background: #f9fafb;
   font-weight: 600;
   color: #4b5563;
+  border-bottom: 1px solid #e5e7eb;
 }
 
 .member-cell {

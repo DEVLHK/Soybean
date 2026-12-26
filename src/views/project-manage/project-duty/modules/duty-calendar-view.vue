@@ -12,7 +12,7 @@ interface Props {
   selectedDate: string | null;
   dayMap: Map<string, Api.ProjectDuty.DayItem>;
   memberMap: Map<number, Api.ProjectDuty.MemberItem>;
-  filterMemberId: number | null;
+  filteredMemberIds: Set<number> | null;
 }
 
 const props = defineProps<Props>();
@@ -25,8 +25,12 @@ const cells = computed(() => getCalendarCells(props.currentMonth));
 
 function cellItems(dateStr: string) {
   const all = getActualDutyItems(props.dayMap.get(dateStr), props.memberMap);
-  if (!props.filterMemberId) return all;
-  return all.filter(i => i.employeeId === props.filterMemberId || i.origEmployeeId === props.filterMemberId);
+  if (!props.filteredMemberIds) return all;
+  return all.filter(
+    i =>
+      props.filteredMemberIds!.has(i.employeeId) ||
+      Boolean(i.origEmployeeId && props.filteredMemberIds!.has(i.origEmployeeId))
+  );
 }
 </script>
 
@@ -110,7 +114,7 @@ function cellItems(dateStr: string) {
             </span>
           </div>
 
-          <div v-else-if="!filterMemberId" class="cal-unscheduled">未排班 · 点击安排</div>
+          <div v-else-if="!filteredMemberIds" class="cal-unscheduled">未排班 · 点击安排</div>
 
           <div v-if="dayMap.get(cell.dateStr)?.dayNote" class="cal-day-note">
             {{ dayMap.get(cell.dateStr)?.dayNote }}
@@ -123,6 +127,10 @@ function cellItems(dateStr: string) {
 
 <style scoped>
 .duty-cal-card {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   background: #fff;
   border: 1px solid #e5e7eb;
   border-radius: 10px;
@@ -130,6 +138,7 @@ function cellItems(dateStr: string) {
 }
 
 .duty-cal-header {
+  flex-shrink: 0;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   background: #f9fafb;
@@ -149,6 +158,10 @@ function cellItems(dateStr: string) {
 }
 
 .duty-cal-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  align-content: start;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
 }

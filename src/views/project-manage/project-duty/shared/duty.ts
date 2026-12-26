@@ -172,15 +172,17 @@ export function getMatrixCellVisual(
   return { kind: 'empty', label: '', color: shiftColor, status: 'pending', tooltip: '点击快速排班' };
 }
 
-/** 判断某天是否命中成员筛选（含该成员作为替班人的日期） */
+/** 判断某天是否命中成员集合筛选（含集合内成员作为替班人的日期） */
 export function dayMatchesMemberFilter(
   day: Api.ProjectDuty.DayItem | undefined,
-  filterMemberId: number | null
+  allowedIds: Set<number> | null
 ): boolean {
-  if (!filterMemberId) return true;
+  if (!allowedIds) return true;
   if (!day) return false;
   return day.records.some(
-    r => r.employeeId === filterMemberId || (r.status === 'substitute' && r.substituteEmployeeId === filterMemberId)
+    r =>
+      allowedIds.has(r.employeeId) ||
+      (r.status === 'substitute' && Boolean(r.substituteEmployeeId && allowedIds.has(r.substituteEmployeeId)))
   );
 }
 
@@ -200,7 +202,7 @@ export function getDayAttendanceCount(day: Api.ProjectDuty.DayItem | undefined):
 export function computeMonthStats(
   members: Api.ProjectDuty.MemberItem[],
   days: Api.ProjectDuty.DayItem[],
-  monthStr: string
+  monthStr?: string
 ): Api.ProjectDuty.StatItem[] {
   const map = new Map<number, Api.ProjectDuty.StatItem>();
   for (const m of members) {
@@ -217,7 +219,7 @@ export function computeMonthStats(
     });
   }
   for (const day of days) {
-    if (!day.dutyDate.startsWith(monthStr)) continue;
+    if (monthStr && !day.dutyDate.startsWith(monthStr)) continue;
     const weekend = isWeekendDate(day.dutyDate);
     for (const r of day.records) {
       const orig = map.get(r.employeeId);

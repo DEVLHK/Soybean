@@ -28,23 +28,46 @@ export function shiftMonthStr(monthStr: string, delta: number): string {
   return formatMonth(d.getFullYear(), d.getMonth());
 }
 
-export function getMonthDays(monthStr: string): {
+export interface MatrixDayMeta {
   dateStr: string;
+  month: number;
   day: number;
   weekday: number;
   weekdayShort: string;
   weekdayFull: string;
   isWeekend: boolean;
-}[] {
+}
+
+export function getMonthDays(monthStr: string): MatrixDayMeta[] {
   const [y, m] = monthStr.split('-').map(Number);
   const total = new Date(y, m, 0).getDate();
-  const list = [];
+  const list: MatrixDayMeta[] = [];
   for (let day = 1; day <= total; day += 1) {
     const d = new Date(y, m - 1, day);
     const wd = d.getDay();
     list.push({
       dateStr: `${y}-${pad2(m)}-${pad2(day)}`,
+      month: m,
       day,
+      weekday: wd,
+      weekdayShort: WEEKDAY_SHORT[wd],
+      weekdayFull: WEEKDAY_FULL[wd],
+      isWeekend: wd === 0 || wd === 6
+    });
+  }
+  return list;
+}
+
+export function getDateRangeDays(startDateStr: string, count: number): MatrixDayMeta[] {
+  const list: MatrixDayMeta[] = [];
+  const start = parseDateStr(startDateStr);
+  for (let i = 0; i < count; i += 1) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const wd = d.getDay();
+    list.push({
+      dateStr: formatDate(d),
+      month: d.getMonth() + 1,
+      day: d.getDate(),
       weekday: wd,
       weekdayShort: WEEKDAY_SHORT[wd],
       weekdayFull: WEEKDAY_FULL[wd],

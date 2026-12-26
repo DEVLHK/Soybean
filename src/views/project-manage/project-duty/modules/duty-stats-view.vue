@@ -7,14 +7,14 @@ defineOptions({ name: 'DutyStatsView' });
 interface Props {
   currentMonth: string;
   stats: Api.ProjectDuty.StatItem[];
-  filterMemberId: number | null;
+  filteredMemberIds: Set<number> | null;
 }
 
 const props = defineProps<Props>();
 
 const visibleStats = computed(() => {
-  if (!props.filterMemberId) return props.stats;
-  return props.stats.filter(s => s.employeeId === props.filterMemberId);
+  if (!props.filteredMemberIds) return props.stats;
+  return props.stats.filter(s => props.filteredMemberIds!.has(s.employeeId));
 });
 
 const maxDays = computed(() => {
@@ -40,7 +40,7 @@ function pct(val: number): string {
       </div>
     </div>
 
-    <div class="overflow-x-auto">
+    <div class="duty-stats-scroll">
       <table class="duty-stats-table">
         <thead>
           <tr>
@@ -83,6 +83,10 @@ function pct(val: number): string {
 
 <style scoped>
 .duty-stats-card {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   background: #fff;
   border: 1px solid #e5e7eb;
   border-radius: 10px;
@@ -90,16 +94,27 @@ function pct(val: number): string {
 }
 
 .duty-stats-header {
+  flex-shrink: 0;
   padding: 14px 16px 10px;
+}
+
+.duty-stats-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
 
 .duty-stats-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: 13px;
 }
 
 .duty-stats-table th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
   padding: 10px 16px;
   text-align: left;
   font-size: 12px;

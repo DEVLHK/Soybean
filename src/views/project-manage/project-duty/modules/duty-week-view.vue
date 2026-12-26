@@ -11,7 +11,7 @@ interface Props {
   selectedDate: string | null;
   dayMap: Map<string, Api.ProjectDuty.DayItem>;
   memberMap: Map<number, Api.ProjectDuty.MemberItem>;
-  filterMemberId: number | null;
+  filteredMemberIds: Set<number> | null;
 }
 
 const props = defineProps<Props>();
@@ -25,8 +25,12 @@ const days = computed(() => getWeekDays(props.weekMonday));
 
 function filteredItems(dateStr: string) {
   const all = getActualDutyItems(props.dayMap.get(dateStr), props.memberMap);
-  if (!props.filterMemberId) return all;
-  return all.filter(i => i.employeeId === props.filterMemberId || i.origEmployeeId === props.filterMemberId);
+  if (!props.filteredMemberIds) return all;
+  return all.filter(
+    i =>
+      props.filteredMemberIds!.has(i.employeeId) ||
+      Boolean(i.origEmployeeId && props.filteredMemberIds!.has(i.origEmployeeId))
+  );
 }
 </script>
 
@@ -114,6 +118,9 @@ function filteredItems(dateStr: string) {
 
 <style scoped>
 .duty-week-grid {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 10px;
@@ -123,12 +130,18 @@ function filteredItems(dateStr: string) {
   .duty-week-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+
+  .week-col {
+    height: auto;
+    min-height: 360px;
+  }
 }
 
 .week-col {
   display: flex;
   flex-direction: column;
-  min-height: 440px;
+  height: 100%;
+  min-height: 0;
   background: #fff;
   border: 1px solid #e5e7eb;
   border-radius: 10px;
@@ -144,6 +157,7 @@ function filteredItems(dateStr: string) {
 }
 
 .week-col-header {
+  flex-shrink: 0;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -179,6 +193,8 @@ function filteredItems(dateStr: string) {
 
 .week-col-body {
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   padding: 10px 8px;
   display: flex;
   flex-direction: column;
@@ -309,6 +325,7 @@ function filteredItems(dateStr: string) {
 }
 
 .week-col-footer {
+  flex-shrink: 0;
   padding: 9px;
   text-align: center;
   font-size: 12px;

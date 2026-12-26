@@ -16,7 +16,7 @@ import { useAuthStore } from '@/store/modules/auth';
 import { useAuth } from '@/hooks/business/auth';
 import { DUTY_PERMS } from './shared/constants';
 import type { DutyViewMode } from './shared/constants';
-import { addDays, formatDate, getMondayOfWeek, getMonthDays, shiftMonthStr } from './shared/date';
+import { addDays, formatDate, getDateRangeDays, getMondayOfWeek, getMonthDays, shiftMonthStr } from './shared/date';
 import { computeMonthStats } from './shared/duty';
 import type { ActualDutyDisplayItem } from './shared/duty';
 import { getLastDutyProjectId, setLastDutyProjectId } from './shared/last-project';
@@ -50,11 +50,16 @@ const projects = ref<Api.ProjectDuty.ProjectItem[]>([]);
 const projectId = ref<number | null>(null);
 const members = ref<Api.ProjectDuty.MemberItem[]>([]);
 const shifts = ref<Api.ProjectDuty.ShiftItem[]>([]);
+const activeShiftId = ref<number | null>(null);
 
 const serverToday = ref(formatDate(new Date()));
 const currentMonth = ref(serverToday.value.slice(0, 7));
 const weekMonday = ref(getMondayOfWeek(serverToday.value));
+const matrixRangeMode = ref<'rolling' | 'month'>('rolling');
+const matrixStartDate = ref(serverToday.value);
 const viewMode = ref<DutyViewMode>('matrix');
+const filterGroupName = ref<string | null>(null);
+const filterPostName = ref<string | null>(null);
 const filterMemberId = ref<number | null>(null);
 const onlyUnscheduled = ref(false);
 
@@ -80,6 +85,20 @@ const memberMap = computed(() => {
   return m;
 });
 
+const filteredMemberIds = computed<Set<number> | null>(() => {
+  if (!filterGroupName.value && !filterPostName.value && !filterMemberId.value) return null;
+  const ids = new Set<number>();
+  for (const m of members.value) {
+    const g = m.groupName || '未分组';
+    const p = m.postName || '未设置岗位';
+    if (filterGroupName.value && g !== filterGroupName.value) continue;
+    if (filterPostName.value && p !== filterPostName.value) continue;
+    if (filterMemberId.value && m.employeeId !== filterMemberId.value) continue;
+    ids.add(m.employeeId);
+  }
+  return ids;
+});
+
 const shiftMap = computed(() => {
   const m = new Map<number, Api.ProjectDuty.ShiftItem>();
   for (const s of shifts.value) m.set(s.id, s);
@@ -96,7 +115,9 @@ const todayDay = computed(() => dayMap.value.get(serverToday.value) ?? todayDayS
 
 const computedStats = computed(() => {
   if (remoteStats.value && remoteStats.value.length > 0) return remoteStats.value;
-  return computeMonthStats(members.value, rosterDays.value, currentMonth.value);
+  const monthFilter =
+    viewMode.value === 'matrix' && matrixRangeMode.value === 'rolling' ? undefined : currentMonth.value;
+  return computeMonthStats(members.value, rosterDays.value, monthFilter);
 });
 
 const statsMap = computed(() => {
@@ -106,7 +127,10 @@ const statsMap = computed(() => {
 });
 
 const unscheduledCount = computed(() => {
-  const days = getMonthDays(currentMonth.value);
+  const days =
+    viewMode.value === 'matrix' && matrixRangeMode.value === 'rolling'
+      ? getDateRangeDays(matrixStartDate.value, 30)
+      : getMonthDays(currentMonth.value);
   let count = 0;
   for (const d of days) {
     const recCount = dayMap.value.get(d.dateStr)?.records.length ?? 0;
@@ -144,7 +168,12 @@ async function loadProjects() {
 async function loadProjectBase(pid: number) {
   const [mRes, sRes] = await Promise.all([fetchGetDutyMembers(pid), fetchGetDutyShifts(pid)]);
   if (!mRes.error) members.value = mRes.data;
-  if (!sRes.error) shifts.value = sRes.data;
+  if (!sRes.error) {
+    shifts.value = sRes.data;
+    if (!activeShiftId.value || !sRes.data.some(s => s.id === activeShiftId.value)) {
+      activeShiftId.value = sRes.data[0]?.id ?? null;
+    }
+  }
 }
 
 async function loadRoster() {
@@ -158,10 +187,16 @@ async function loadRoster() {
             startDate: weekMonday.value,
             endDate: addDays(weekMonday.value, 6)
           }
-        : {
-            deptProjectId: projectId.value,
-            month: currentMonth.value
-          };
+        : viewMode.value === 'matrix' && matrixRangeMode.value === 'rolling'
+          ? {
+              deptProjectId: projectId.value,
+              startDate: matrixStartDate.value,
+              endDate: addDays(matrixStartDate.value, 29)
+            }
+          : {
+              deptProjectId: projectId.value,
+              month: currentMonth.value
+            };
 
     const { data, error } = await fetchGetDutyMonthRoster(params);
     if (!error && data) {
@@ -209,16 +244,44 @@ async function loadMonthStats() {
 
 function handleProjectChange(newId: number) {
   projectId.value = newId;
+  filterGroupName.value = null;
+  filterPostName.value = null;
   filterMemberId.value = null;
   selectedDate.value = null;
   const uid = authStore.userInfo.userId || 'default';
   setLastDutyProjectId(uid, newId);
 }
 
+function handleGroupFilterChange(val: string | null) {
+  filterGroupName.value = val;
+  if (val) {
+    const groupMembers = members.value.filter(m => (m.groupName || '未分组') === val);
+    if (filterPostName.value && !groupMembers.some(m => (m.postName || '未设置岗位') === filterPostName.value)) {
+      filterPostName.value = null;
+    }
+    if (filterMemberId.value && !groupMembers.some(m => m.employeeId === filterMemberId.value)) {
+      filterMemberId.value = null;
+    }
+  }
+}
+
+function handlePostFilterChange(val: string | null) {
+  filterPostName.value = val;
+  if (val && filterMemberId.value) {
+    const m = memberMap.value.get(filterMemberId.value);
+    if (!m || (m.postName || '未设置岗位') !== val) {
+      filterMemberId.value = null;
+    }
+  }
+}
+
 function handlePrevPeriod() {
   if (viewMode.value === 'week') {
     weekMonday.value = addDays(weekMonday.value, -7);
     currentMonth.value = weekMonday.value.slice(0, 7);
+  } else if (viewMode.value === 'matrix' && matrixRangeMode.value === 'rolling') {
+    matrixStartDate.value = addDays(matrixStartDate.value, -7);
+    currentMonth.value = matrixStartDate.value.slice(0, 7);
   } else {
     currentMonth.value = shiftMonthStr(currentMonth.value, -1);
   }
@@ -228,6 +291,9 @@ function handleNextPeriod() {
   if (viewMode.value === 'week') {
     weekMonday.value = addDays(weekMonday.value, 7);
     currentMonth.value = weekMonday.value.slice(0, 7);
+  } else if (viewMode.value === 'matrix' && matrixRangeMode.value === 'rolling') {
+    matrixStartDate.value = addDays(matrixStartDate.value, 7);
+    currentMonth.value = matrixStartDate.value.slice(0, 7);
   } else {
     currentMonth.value = shiftMonthStr(currentMonth.value, 1);
   }
@@ -252,9 +318,18 @@ function handleGoTodayPeriod() {
   if (viewMode.value === 'week') {
     weekMonday.value = getMondayOfWeek(serverToday.value);
     currentMonth.value = serverToday.value.slice(0, 7);
+  } else if (viewMode.value === 'matrix') {
+    matrixRangeMode.value = 'month';
+    currentMonth.value = serverToday.value.slice(0, 7);
   } else {
     currentMonth.value = serverToday.value.slice(0, 7);
   }
+}
+
+function handleGoMatrixRolling() {
+  matrixRangeMode.value = 'rolling';
+  matrixStartDate.value = serverToday.value;
+  currentMonth.value = serverToday.value.slice(0, 7);
 }
 
 function handleViewUnscheduled() {
@@ -267,7 +342,8 @@ async function handleToggleCell(dutyDate: string, employeeId: number) {
   const { data, error } = await fetchToggleDutyMatrixCell({
     deptProjectId: projectId.value,
     dutyDate,
-    employeeId
+    employeeId,
+    shiftId: activeShiftId.value ?? undefined
   });
   if (!error && data) {
     upsertDayInState(dutyDate, data.day);
@@ -318,7 +394,12 @@ function handleOpenLightbox(proofs: Api.ProjectDuty.ProofItem[], startIndex: num
 async function handleShiftsChanged() {
   if (!projectId.value) return;
   const { data, error } = await fetchGetDutyShifts(projectId.value);
-  if (!error) shifts.value = data;
+  if (!error) {
+    shifts.value = data;
+    if (!activeShiftId.value || !data.some(s => s.id === activeShiftId.value)) {
+      activeShiftId.value = data[0]?.id ?? null;
+    }
+  }
 }
 
 watch(projectId, async pid => {
@@ -330,7 +411,7 @@ watch(projectId, async pid => {
   }
 });
 
-watch([currentMonth, weekMonday, viewMode], async () => {
+watch([currentMonth, weekMonday, matrixStartDate, matrixRangeMode, viewMode], async () => {
   if (!projectId.value) return;
   await loadRoster();
   if (viewMode.value === 'stats') {
@@ -351,18 +432,25 @@ onMounted(async () => {
       :projects="projects"
       :project-id="projectId"
       :members="members"
+      :filter-group-name="filterGroupName"
+      :filter-post-name="filterPostName"
       :filter-member-id="filterMemberId"
       :view-mode="viewMode"
       :current-month="currentMonth"
       :week-monday="weekMonday"
+      :matrix-range-mode="matrixRangeMode"
+      :matrix-start-date="matrixStartDate"
       :shift-count="shifts.length"
       :can-shift-config="canShiftConfig"
       @update:project-id="handleProjectChange"
+      @update:filter-group-name="handleGroupFilterChange"
+      @update:filter-post-name="handlePostFilterChange"
       @update:filter-member-id="val => (filterMemberId = val)"
       @update:view-mode="handleViewModeChange"
       @prev-period="handlePrevPeriod"
       @next-period="handleNextPeriod"
       @go-today-period="handleGoTodayPeriod"
+      @go-matrix-rolling="handleGoMatrixRolling"
       @open-shift-modal="showShiftModal = true"
     />
 
@@ -379,22 +467,26 @@ onMounted(async () => {
       @edit-today="selectedDate = serverToday"
     />
 
-    <NSpin :show="loading">
+    <NSpin :show="loading" class="duty-spin" content-class="duty-spin-content">
       <div class="duty-main-layout">
         <div class="duty-main-content">
           <DutyMatrixView
             v-if="viewMode === 'matrix'"
             :current-month="currentMonth"
+            :range-mode="matrixRangeMode"
+            :start-date="matrixStartDate"
             :server-today="serverToday"
             :selected-date="selectedDate"
             :members="members"
             :shifts="shifts"
+            :active-shift-id="activeShiftId"
             :day-map="dayMap"
             :shift-map="shiftMap"
             :member-map="memberMap"
             :stats-map="statsMap"
-            :filter-member-id="filterMemberId"
+            :filtered-member-ids="filteredMemberIds"
             :can-schedule="canSchedule"
+            @update:active-shift-id="val => (activeShiftId = val)"
             @toggle-cell="handleToggleCell"
             @select-date="(d: string) => (selectedDate = d)"
           />
@@ -406,7 +498,7 @@ onMounted(async () => {
             :selected-date="selectedDate"
             :day-map="dayMap"
             :member-map="memberMap"
-            :filter-member-id="filterMemberId"
+            :filtered-member-ids="filteredMemberIds"
             @select-date="(d: string) => (selectedDate = d)"
             @open-lightbox="handleOpenLightbox"
           />
@@ -418,7 +510,7 @@ onMounted(async () => {
             :selected-date="selectedDate"
             :day-map="dayMap"
             :member-map="memberMap"
-            :filter-member-id="filterMemberId"
+            :filtered-member-ids="filteredMemberIds"
             @select-date="(d: string) => (selectedDate = d)"
           />
 
@@ -429,7 +521,7 @@ onMounted(async () => {
             :day-map="dayMap"
             :shift-map="shiftMap"
             :member-map="memberMap"
-            :filter-member-id="filterMemberId"
+            :filtered-member-ids="filteredMemberIds"
             :only-unscheduled="onlyUnscheduled"
             :can-schedule="canSchedule"
             @update:only-unscheduled="val => (onlyUnscheduled = val)"
@@ -442,7 +534,7 @@ onMounted(async () => {
             v-else-if="viewMode === 'stats'"
             :current-month="currentMonth"
             :stats="computedStats"
-            :filter-member-id="filterMemberId"
+            :filtered-member-ids="filteredMemberIds"
           />
         </div>
 
@@ -527,23 +619,63 @@ onMounted(async () => {
   flex-direction: column;
   gap: 12px;
   padding: 12px;
-  min-height: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.duty-page > :not(.duty-spin) {
+  flex-shrink: 0;
+}
+
+.duty-spin {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.duty-spin :deep(.duty-spin-content) {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .duty-main-layout {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
   display: flex;
-  align-items: flex-start;
+  align-items: stretch;
   gap: 12px;
   min-width: 0;
+  overflow: hidden;
 }
 
 .duty-main-content {
   flex: 1;
   min-width: 0;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .duty-inline-editor {
   width: 360px;
   flex-shrink: 0;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+@media (max-width: 640px) {
+  .duty-page {
+    height: auto;
+    overflow: auto;
+  }
 }
 </style>
