@@ -49,3 +49,8 @@
 6. 无法确认的信息不要编造，记入 `Wiki/Open-Questions.md`（含涉及文件与影响）。
 7. Wiki 内引用源码一律写相对仓库根的路径（如 `src/service/api/project-manage.ts`）；引用设计文档用 Vault 内 `Docs/` 相对路径。
 8. 删除或迁移文件时（如文档、种子 SQL）：先确认 Vault 内有对应内容或已注明"git 历史可恢复"，再执行删除，并更新 `Wiki/Open-Questions.md`。
+
+## 公共代码与枚举规范（`common_code`）
+
+- 后续所有需要枚举值 / 下拉字典的功能，**必须**调用 `fetchGetCommonCodeOptions(type, projectId?)`（`src/service/api/common-code.ts`，对应后端 `GET /commonCode/getOptions`）从 `oms.common_code` 动态获取，禁止在页面或组件中新增硬编码静态枚举（仅允许保留最小兜底数组防止接口返回空）。
+- 全局共享枚举使用 `project_id = '*'`，项目级覆写可传入当前项目编号；后端会自动过滤 `status = 1` 并按 `sort ASC, code ASC` 排序。

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import type { RangeHolidayBadge } from '@/service/api/project-holiday';
 import { getWeekDays } from '../shared/date';
 import { getActualDutyItems, getDayAttendanceCount } from '../shared/duty';
+import { getHolidayBadgeStyle } from '../shared/holiday-badge';
 
 defineOptions({ name: 'DutyWeekView' });
 
@@ -12,6 +14,7 @@ interface Props {
   dayMap: Map<string, Api.ProjectDuty.DayItem>;
   memberMap: Map<number, Api.ProjectDuty.MemberItem>;
   filteredMemberIds: Set<number> | null;
+  holidayMap?: Record<string, RangeHolidayBadge>;
 }
 
 const props = defineProps<Props>();
@@ -54,7 +57,20 @@ function filteredItems(dateStr: string) {
       >
         <div>
           <div class="text-12px font-600">{{ d.weekdayFull }}{{ d.dateStr === serverToday ? ' · 今日' : '' }}</div>
-          <div class="text-12px font-700 mt-2px">{{ d.mmdd }}</div>
+          <div class="mt-2px flex-y-center gap-4px text-12px font-700">
+            <span>{{ d.mmdd }}</span>
+            <span
+              v-if="getHolidayBadgeStyle(holidayMap?.[d.dateStr])"
+              class="inline-block rounded-3px px-4px text-10px font-700 leading-15px"
+              :style="{
+                backgroundColor: getHolidayBadgeStyle(holidayMap?.[d.dateStr])?.bg,
+                color: getHolidayBadgeStyle(holidayMap?.[d.dateStr])?.color
+              }"
+              :title="getHolidayBadgeStyle(holidayMap?.[d.dateStr])?.title"
+            >
+              {{ getHolidayBadgeStyle(holidayMap?.[d.dateStr])?.text }} · {{ holidayMap?.[d.dateStr]?.name }}
+            </span>
+          </div>
         </div>
         <span class="week-count-pill">
           {{ getDayAttendanceCount(dayMap.get(d.dateStr)).actual }}/{{

@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import type { RangeHolidayBadge } from '@/service/api/project-holiday';
 import { WEEK_HEADER_MON } from '../shared/constants';
 import { getCalendarCells } from '../shared/date';
 import { getActualDutyItems, getDayAttendanceCount } from '../shared/duty';
+import { getHolidayBadgeStyle } from '../shared/holiday-badge';
 
 defineOptions({ name: 'DutyCalendarView' });
 
@@ -13,6 +15,7 @@ interface Props {
   dayMap: Map<string, Api.ProjectDuty.DayItem>;
   memberMap: Map<number, Api.ProjectDuty.MemberItem>;
   filteredMemberIds: Set<number> | null;
+  holidayMap?: Record<string, RangeHolidayBadge>;
 }
 
 const props = defineProps<Props>();
@@ -62,6 +65,17 @@ function cellItems(dateStr: string) {
       >
         <template v-if="cell.dateStr">
           <div class="cal-cell-top">
+            <span
+              v-if="cell.dateStr && getHolidayBadgeStyle(holidayMap?.[cell.dateStr])"
+              class="inline-block rounded-3px px-4px text-10px font-700 leading-15px"
+              :style="{
+                backgroundColor: getHolidayBadgeStyle(holidayMap?.[cell.dateStr])?.bg,
+                color: getHolidayBadgeStyle(holidayMap?.[cell.dateStr])?.color
+              }"
+              :title="getHolidayBadgeStyle(holidayMap?.[cell.dateStr])?.title"
+            >
+              {{ getHolidayBadgeStyle(holidayMap?.[cell.dateStr])?.text }}
+            </span>
             <span
               class="cal-day-num"
               :class="{

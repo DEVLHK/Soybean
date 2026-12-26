@@ -6,6 +6,7 @@ import { useThemeStore } from '@/store/modules/theme';
 import GlobalBreadcrumb from '../global-breadcrumb/index.vue';
 import GlobalLogo from '../global-logo/index.vue';
 import GlobalSearch from '../global-search/index.vue';
+import ProjectSwitcher from './components/project-switcher.vue';
 import ThemeButton from './components/theme-button.vue';
 import UserAvatar from './components/user-avatar.vue';
 
@@ -38,6 +39,7 @@ const { isFullscreen, toggle } = useFullscreen();
       <GlobalBreadcrumb v-if="!appStore.isMobile" class="ml-12px" />
     </div>
     <div class="h-full flex-y-center justify-end">
+      <ProjectSwitcher v-if="!appStore.isMobile" class="mr-8px" />
       <GlobalSearch v-if="themeStore.header.globalSearch.visible" />
       <FullScreen v-if="!appStore.isMobile" :full="isFullscreen" @click="toggle" />
       <LangSwitch

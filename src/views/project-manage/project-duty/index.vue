@@ -12,7 +12,10 @@ import {
   fetchSaveDutyDay,
   fetchToggleDutyMatrixCell
 } from '@/service/api';
+import { fetchGetRangeHolidays } from '@/service/api/project-holiday';
+import type { RangeHolidayBadge } from '@/service/api/project-holiday';
 import { useAuthStore } from '@/store/modules/auth';
+import { useProjectContextStore } from '@/store/modules/project-context';
 import { useAuth } from '@/hooks/business/auth';
 import { DUTY_PERMS } from './shared/constants';
 import type { DutyViewMode } from './shared/constants';
@@ -36,6 +39,8 @@ defineOptions({ name: 'ProjectDutyPage' });
 
 const { hasAuth } = useAuth();
 const authStore = useAuthStore();
+const projectContext = useProjectContextStore();
+const holidayMap = ref<Record<string, RangeHolidayBadge>>({});
 const { width: winWidth } = useWindowSize();
 
 const canSchedule = computed(() => hasAuth(DUTY_PERMS.SCHEDULE));
@@ -198,7 +203,20 @@ async function loadRoster() {
               month: currentMonth.value
             };
 
-    const { data, error } = await fetchGetDutyMonthRoster(params);
+    const hStart = params.startDate || `${currentMonth.value}-01`;
+    const hEnd = params.endDate || `${currentMonth.value}-31`;
+    const [{ data, error }, hRes] = await Promise.all([
+      fetchGetDutyMonthRoster(params),
+      fetchGetRangeHolidays({
+        deptProjectId: projectId.value,
+        projectId: projectContext.activeProject?.projectId || undefined,
+        startDate: hStart,
+        endDate: hEnd
+      })
+    ]);
+    if (!hRes.error) {
+      holidayMap.value = hRes.map;
+    }
     if (!error && data) {
       rosterDays.value = data.days ?? [];
       if (data.serverToday) {
@@ -461,6 +479,7 @@ onMounted(async () => {
       :member-map="memberMap"
       :unscheduled-count="unscheduledCount"
       :can-schedule="canSchedule"
+      :holiday-map="holidayMap"
       @open-check-in="handleOpenCheckIn"
       @open-lightbox="handleOpenLightbox"
       @view-unscheduled="handleViewUnscheduled"
@@ -486,6 +505,7 @@ onMounted(async () => {
             :stats-map="statsMap"
             :filtered-member-ids="filteredMemberIds"
             :can-schedule="canSchedule"
+            :holiday-map="holidayMap"
             @update:active-shift-id="val => (activeShiftId = val)"
             @toggle-cell="handleToggleCell"
             @select-date="(d: string) => (selectedDate = d)"
@@ -499,6 +519,7 @@ onMounted(async () => {
             :day-map="dayMap"
             :member-map="memberMap"
             :filtered-member-ids="filteredMemberIds"
+            :holiday-map="holidayMap"
             @select-date="(d: string) => (selectedDate = d)"
             @open-lightbox="handleOpenLightbox"
           />
@@ -511,6 +532,7 @@ onMounted(async () => {
             :day-map="dayMap"
             :member-map="memberMap"
             :filtered-member-ids="filteredMemberIds"
+            :holiday-map="holidayMap"
             @select-date="(d: string) => (selectedDate = d)"
           />
 
@@ -524,6 +546,7 @@ onMounted(async () => {
             :filtered-member-ids="filteredMemberIds"
             :only-unscheduled="onlyUnscheduled"
             :can-schedule="canSchedule"
+            :holiday-map="holidayMap"
             @update:only-unscheduled="val => (onlyUnscheduled = val)"
             @select-date="(d: string) => (selectedDate = d)"
             @clear-date="handleClearDate"
@@ -547,6 +570,7 @@ onMounted(async () => {
             :members="members"
             :shifts="shifts"
             :can-schedule="canSchedule"
+            :holiday-map="holidayMap"
             :can-check-in="canCheckIn"
             :can-shift-config="canShiftConfig"
             :saving="savingDay"
@@ -576,6 +600,7 @@ onMounted(async () => {
           :members="members"
           :shifts="shifts"
           :can-schedule="canSchedule"
+          :holiday-map="holidayMap"
           :can-check-in="canCheckIn"
           :can-shift-config="canShiftConfig"
           :saving="savingDay"

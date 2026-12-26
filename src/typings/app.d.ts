@@ -1403,6 +1403,8 @@ declare namespace App {
           form: {
             name: string;
             namePlaceholder: string;
+            nameSelectPlaceholder: string;
+            alreadyAdded: string;
             type: string;
             remark: string;
             remarkPlaceholder: string;

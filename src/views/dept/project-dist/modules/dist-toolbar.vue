@@ -50,13 +50,11 @@ function onMemberSearch() {
   store.keyword = memberInput.value?.trim() || null;
 }
 
-/** 开关轨道深色（打开 #141414 / 关闭 rgba(20,20,20,.3)，不取主题色） */
-function onlyIssueRailStyle() {
-  return { backgroundColor: store.onlyIssue ? 'var(--dist-switch-on)' : 'var(--dist-switch-off)' };
-}
-
-function hideEmptyRailStyle() {
-  return { backgroundColor: store.hideEmptyProjects ? 'var(--dist-switch-on)' : 'var(--dist-switch-off)' };
+/** 开关轨道底色（兼容亮/暗色主题） */
+function switchRailStyle({ checked }: { checked: boolean }) {
+  return {
+    backgroundColor: checked ? '#18a058' : 'rgba(148, 163, 184, 0.55)'
+  };
 }
 
 const fillValueText = ref('');
@@ -94,38 +92,47 @@ function parseFillValue(raw: string): { ok: true; bp: number | null } | { ok: fa
     <NCollapse :default-expanded-names="['dist-filter']">
       <NCollapseItem :title="$t('common.search')" name="dist-filter">
         <!-- 筛选行 -->
-        <div class="flex flex-wrap items-end gap-12px">
-          <span class="text-13px op-60">{{ $t('page.deptProjectDist.team') }}</span>
-          <DeptTreeSelect
-            v-model:value="store.deptId"
-            :options="deptTree"
-            class="w-160px"
-            :placeholder="$t('page.deptProjectDist.teamPlaceholder')"
-            @update:value="onTeamChange"
-          />
-          <NInput
-            v-model:value="memberInput"
-            class="w-140px"
-            clearable
-            :placeholder="$t('page.deptProjectDist.memberPlaceholder')"
-            @input="onMemberSearch"
-            @clear="onMemberSearch"
-          />
-          <span class="text-13px op-60">{{ $t('page.deptProjectDist.project') }}</span>
-          <NSelect
-            v-model:value="store.projectFilterId"
-            class="w-160px"
-            clearable
-            filterable
-            :options="projectOptions"
-            :placeholder="$t('page.deptProjectDist.projectPlaceholder')"
-          />
+        <div class="flex flex-wrap items-center gap-x-16px gap-y-8px">
+          <div class="filter-field">
+            <span class="filter-label">{{ $t('page.deptProjectDist.team') }}</span>
+            <DeptTreeSelect
+              v-model:value="store.deptId"
+              :options="deptTree"
+              size="small"
+              style="width: 180px"
+              :placeholder="$t('page.deptProjectDist.teamPlaceholder')"
+              @update:value="onTeamChange"
+            />
+          </div>
+          <div class="filter-field">
+            <NInput
+              v-model:value="memberInput"
+              size="small"
+              style="width: 160px"
+              clearable
+              :placeholder="$t('page.deptProjectDist.memberPlaceholder')"
+              @input="onMemberSearch"
+              @clear="onMemberSearch"
+            />
+          </div>
+          <div class="filter-field">
+            <span class="filter-label">{{ $t('page.deptProjectDist.project') }}</span>
+            <NSelect
+              v-model:value="store.projectFilterId"
+              size="small"
+              style="width: 180px"
+              clearable
+              filterable
+              :options="projectOptions"
+              :placeholder="$t('page.deptProjectDist.projectPlaceholder')"
+            />
+          </div>
           <label class="switch-label">
-            <NSwitch v-model:value="store.onlyIssue" size="small" :rail-style="onlyIssueRailStyle" />
+            <NSwitch v-model:value="store.onlyIssue" size="small" :rail-style="switchRailStyle" />
             <span class="text-13px">{{ $t('page.deptProjectDist.onlyIssue') }}</span>
           </label>
           <label class="switch-label">
-            <NSwitch v-model:value="store.hideEmptyProjects" size="small" :rail-style="hideEmptyRailStyle" />
+            <NSwitch v-model:value="store.hideEmptyProjects" size="small" :rail-style="switchRailStyle" />
             <span class="text-13px">{{ $t('page.deptProjectDist.hideEmptyProjects') }}</span>
           </label>
         </div>
@@ -133,21 +140,22 @@ function parseFillValue(raw: string): { ok: true; bp: number | null } | { ok: fa
         <NDivider class="!my-8px" />
 
         <!-- 工具行 -->
-        <div class="flex flex-wrap items-center gap-10px">
+        <div class="flex flex-wrap items-center gap-8px">
           <span v-if="!canEdit" class="text-12px op-60">{{ $t('page.deptProjectDist.readonlyTip') }}</span>
           <template v-if="canEdit">
             <NInput
               v-model:value="fillValueText"
-              size="tiny"
-              class="w-70px"
+              size="small"
+              style="width: 84px"
               :placeholder="$t('page.deptProjectDist.fillValuePlaceholder')"
             />
-            <NButton secondary @click="applyFill">{{ $t('page.deptProjectDist.fillSelection') }}</NButton>
-            <NButton secondary @click="store.applyToSelection(0)">
+            <NButton size="small" secondary @click="applyFill">{{ $t('page.deptProjectDist.fillSelection') }}</NButton>
+            <NButton size="small" secondary @click="store.applyToSelection(0)">
               {{ $t('page.deptProjectDist.clearSelection') }}
             </NButton>
-            <NButton secondary @click="store.fillDown">{{ $t('page.deptProjectDist.fillDown') }}</NButton>
+            <NButton size="small" secondary @click="store.fillDown">{{ $t('page.deptProjectDist.fillDown') }}</NButton>
             <NButton
+              size="small"
               secondary
               :disabled="!store.focus || store.focus.r === 0"
               :title="store.focus?.r === 0 ? $t('page.deptProjectDist.noRowAbove') : undefined"
@@ -155,10 +163,10 @@ function parseFillValue(raw: string): { ok: true; bp: number | null } | { ok: fa
             >
               {{ $t('page.deptProjectDist.copyAbove') }}
             </NButton>
-            <NButton secondary :disabled="!store.canUndo" @click="store.undo">
+            <NButton size="small" secondary :disabled="!store.canUndo" @click="store.undo">
               {{ $t('page.deptProjectDist.undo') }}
             </NButton>
-            <NButton secondary :disabled="!store.canRedo" @click="store.redo">
+            <NButton size="small" secondary :disabled="!store.canRedo" @click="store.redo">
               {{ $t('page.deptProjectDist.redo') }}
             </NButton>
           </template>
@@ -178,16 +186,16 @@ function parseFillValue(raw: string): { ok: true; bp: number | null } | { ok: fa
             {{ $t('page.deptProjectDist.selectedCells', { n: store.selectionCount }) }}
           </span>
 
-          <NButton secondary :disabled="!store.dirty" @click="emit('save')">
+          <NButton size="small" secondary :disabled="!store.dirty" @click="emit('save')">
             {{ $t('page.deptProjectDist.save') }}
           </NButton>
-          <NButton secondary :disabled="!store.dirty" @click="store.discardChanges()">
+          <NButton size="small" secondary :disabled="!store.dirty" @click="store.discardChanges()">
             {{ $t('page.deptProjectDist.discardChanges') }}
           </NButton>
-          <NButton v-if="canExport" secondary @click="emit('export')">
+          <NButton v-if="canExport" size="small" secondary @click="emit('export')">
             {{ $t('page.deptProjectDist.exportExcel') }}
           </NButton>
-          <NButton secondary @click="emit('open-change-log')">
+          <NButton size="small" secondary @click="emit('open-change-log')">
             {{ $t('page.deptProjectDist.changeLog') }}
           </NButton>
         </div>
@@ -215,9 +223,23 @@ function parseFillValue(raw: string): { ok: true; bp: number | null } | { ok: fa
 
 <style scoped>
 /* 筛选开关与文字（开关在左，间距 8px，文字 13px） */
+.filter-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.filter-label {
+  font-size: 13px;
+  opacity: 0.65;
+  white-space: nowrap;
+}
 .switch-label {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+  cursor: pointer;
+  white-space: nowrap;
 }
 </style>

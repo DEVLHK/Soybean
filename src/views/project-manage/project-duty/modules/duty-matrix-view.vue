@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import type { RangeHolidayBadge } from '@/service/api/project-holiday';
 import { getDateRangeDays, getMonthDays } from '../shared/date';
 import { getMatrixCellVisual } from '../shared/duty';
+import { getHolidayBadgeStyle } from '../shared/holiday-badge';
 
 defineOptions({ name: 'DutyMatrixView' });
 
@@ -20,6 +22,7 @@ interface Props {
   statsMap: Map<number, Api.ProjectDuty.StatItem>;
   filteredMemberIds: Set<number> | null;
   canSchedule: boolean;
+  holidayMap?: Record<string, RangeHolidayBadge>;
 }
 
 const props = defineProps<Props>();
@@ -158,6 +161,18 @@ function onCellClick(dateStr: string, empId: number) {
                 {{ rangeMode === 'rolling' && (idx === 0 || d.day === 1) ? `${d.month}/${d.day}` : d.day }}
               </div>
               <div class="day-wd">{{ d.weekdayShort }}</div>
+              <div v-if="getHolidayBadgeStyle(holidayMap?.[d.dateStr])" class="mt-2px flex justify-center">
+                <span
+                  class="inline-block rounded-3px px-3px text-9px font-700 leading-13px"
+                  :style="{
+                    backgroundColor: getHolidayBadgeStyle(holidayMap?.[d.dateStr])?.bg,
+                    color: getHolidayBadgeStyle(holidayMap?.[d.dateStr])?.color
+                  }"
+                  :title="getHolidayBadgeStyle(holidayMap?.[d.dateStr])?.title"
+                >
+                  {{ getHolidayBadgeStyle(holidayMap?.[d.dateStr])?.text }}
+                </span>
+              </div>
             </th>
             <th class="col-summary">实/计</th>
           </tr>

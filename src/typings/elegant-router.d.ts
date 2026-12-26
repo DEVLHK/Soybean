@@ -39,6 +39,9 @@ declare module "@elegant-router/types" {
     "alova": "/alova";
     "alova_request": "/alova/request";
     "alova_scenes": "/alova/scenes";
+    "comm-param": "/comm-param";
+    "comm-param_common-code": "/comm-param/common-code";
+    "comm-param_country-holiday": "/comm-param/country-holiday";
     "dept": "/dept";
     "dept_project": "/dept/project";
     "dept_project-dist": "/dept/project-dist";
@@ -113,6 +116,8 @@ declare module "@elegant-router/types" {
     "project-manage_bug-manage_bug-review": "/project-manage/bug-manage/bug-review";
     "project-manage_bug-manage_failed-bug": "/project-manage/bug-manage/failed-bug";
     "project-manage_project-duty": "/project-manage/project-duty";
+    "project-manage_project-holiday": "/project-manage/project-holiday";
+    "project-manage_project-list": "/project-manage/project-list";
     "project-manage_project-member": "/project-manage/project-member";
     "project-manage_project-plan": "/project-manage/project-plan";
     "project-manage_task-monitor": "/project-manage/task-monitor";
@@ -171,6 +176,7 @@ declare module "@elegant-router/types" {
     | "500"
     | "about"
     | "alova"
+    | "comm-param"
     | "dept"
     | "function"
     | "home"
@@ -209,6 +215,8 @@ declare module "@elegant-router/types" {
     | "about"
     | "alova_request"
     | "alova_scenes"
+    | "comm-param_common-code"
+    | "comm-param_country-holiday"
     | "dept_project-dist"
     | "dept_project"
     | "dept_skill_compare"
@@ -262,6 +270,8 @@ declare module "@elegant-router/types" {
     | "project-manage_bug-manage_bug-review"
     | "project-manage_bug-manage_failed-bug"
     | "project-manage_project-duty"
+    | "project-manage_project-holiday"
+    | "project-manage_project-list"
     | "project-manage_project-member"
     | "project-manage_project-plan"
     | "project-manage_task-monitor"

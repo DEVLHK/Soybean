@@ -1,13 +1,14 @@
 <script setup lang="tsx">
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { NButton } from 'naive-ui';
-import type { DataTableColumns } from 'naive-ui';
+import type { DataTableColumns, SelectOption } from 'naive-ui';
 import {
   fetchDeptProjectDelete,
   fetchDeptProjectList,
   fetchDeptProjectSetStatus,
   fetchDeptProjectSort
 } from '@/service/api';
+import { fetchGetProjectOptions } from '@/service/api/project-list';
 import { $t } from '@/locales';
 import { useAuth } from '@/hooks/business/auth';
 import ProjectOperateModal from './modules/project-operate-modal.vue';
@@ -22,6 +23,17 @@ const projects = ref<Api.DeptProjectDist.DeptProjectItem[]>([]);
 
 const keyword = ref<string | null>(null);
 const status = ref<number | null>(null);
+const projectOptions = ref<SelectOption[]>([]);
+
+async function loadProjectOptions() {
+  const { data, error } = await fetchGetProjectOptions(true);
+  if (!error) {
+    projectOptions.value = data.map(item => ({
+      label: item.projectName ? `${item.projectId}（${item.projectName}）` : item.projectId,
+      value: item.projectId
+    }));
+  }
+}
 
 const statusOptions = computed(() => [
   { label: $t('page.deptProject.statusEnable'), value: 1 },
@@ -53,6 +65,11 @@ async function loadProjects() {
 function handleSearch() {
   loadProjects();
 }
+
+onMounted(() => {
+  loadProjectOptions();
+  loadProjects();
+});
 
 // ---------- 排序 ----------
 
@@ -273,19 +290,20 @@ const columns = computed<DataTableColumns<Api.DeptProjectDist.DeptProjectItem>>(
     <NCard :bordered="false" size="small" class="card-wrapper">
       <NAlert type="info" :show-icon="false">{{ $t('page.deptProject.intro') }}</NAlert>
       <div class="mt-12px flex flex-wrap items-center gap-12px">
-        <NInput
+        <NSelect
           v-model:value="keyword"
           size="small"
-          class="w-200px"
+          style="width: 240px"
+          filterable
           clearable
-          :placeholder="$t('page.deptProject.searchPlaceholder')"
-          @keyup.enter="handleSearch"
-          @clear="handleSearch"
+          :options="projectOptions"
+          :placeholder="$t('page.deptProject.colName')"
+          @update:value="handleSearch"
         />
         <NSelect
           v-model:value="status"
           size="small"
-          class="w-140px"
+          style="width: 140px"
           clearable
           :options="statusOptions"
           :placeholder="$t('page.deptProject.colStatus')"
