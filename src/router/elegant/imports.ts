@@ -75,6 +75,7 @@ export const views: Record<LastLevelRouteKey, RouteComponent | (() => Promise<Ro
   "project-manage_bug-manage_bug-dashboard": () => import("@/views/project-manage/bug-manage/bug-dashboard/index.vue"),
   "project-manage_bug-manage_bug-review": () => import("@/views/project-manage/bug-manage/bug-review/index.vue"),
   "project-manage_bug-manage_failed-bug": () => import("@/views/project-manage/bug-manage/failed-bug/index.vue"),
+  "project-manage_project-duty": () => import("@/views/project-manage/project-duty/index.vue"),
   "project-manage_project-member": () => import("@/views/project-manage/project-member/index.vue"),
   "project-manage_project-plan": () => import("@/views/project-manage/project-plan/index.vue"),
   "project-manage_task-monitor": () => import("@/views/project-manage/task-monitor/index.vue"),

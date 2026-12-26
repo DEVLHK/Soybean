@@ -8,3 +8,4 @@ export * from './project-plan';
 export * from './route';
 export * from './schedule-manage';
 export * from './system-manage';
+export * from './project-duty';

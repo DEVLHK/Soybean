@@ -852,6 +852,15 @@ export const generatedRoutes: GeneratedRoute[] = [
         ]
       },
       {
+        name: 'project-manage_project-duty',
+        path: '/project-manage/project-duty',
+        component: 'view.project-manage_project-duty',
+        meta: {
+          title: 'project-manage_project-duty',
+          i18nKey: 'route.project-manage_project-duty'
+        }
+      },
+      {
         name: 'project-manage_project-member',
         path: '/project-manage/project-member',
         component: 'view.project-manage_project-member',

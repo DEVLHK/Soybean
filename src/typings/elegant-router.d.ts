@@ -112,6 +112,7 @@ declare module "@elegant-router/types" {
     "project-manage_bug-manage_bug-dashboard": "/project-manage/bug-manage/bug-dashboard";
     "project-manage_bug-manage_bug-review": "/project-manage/bug-manage/bug-review";
     "project-manage_bug-manage_failed-bug": "/project-manage/bug-manage/failed-bug";
+    "project-manage_project-duty": "/project-manage/project-duty";
     "project-manage_project-member": "/project-manage/project-member";
     "project-manage_project-plan": "/project-manage/project-plan";
     "project-manage_task-monitor": "/project-manage/task-monitor";
@@ -260,6 +261,7 @@ declare module "@elegant-router/types" {
     | "project-manage_bug-manage_bug-dashboard"
     | "project-manage_bug-manage_bug-review"
     | "project-manage_bug-manage_failed-bug"
+    | "project-manage_project-duty"
     | "project-manage_project-member"
     | "project-manage_project-plan"
     | "project-manage_task-monitor"

@@ -232,6 +232,7 @@ const local: App.I18n.Schema = {
     'project-manage_task-monitor': '成员任务监控',
     'project-manage_project-plan': '项目主计划',
     'project-manage_project-member': '项目成员明细',
+    'project-manage_project-duty': '项目值班管理',
     'project-manage_bug-manage_failed-bug': '失败缺陷管理',
     'project-manage_bug-manage_bug-review': '待分析失败缺陷',
     'project-manage_bug-manage_bug-assign': '缺陷批量指派',

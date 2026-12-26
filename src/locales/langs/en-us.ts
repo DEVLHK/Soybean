@@ -236,6 +236,7 @@ const local: App.I18n.Schema = {
     'project-manage_task-monitor': 'Member Task Monitoring',
     'project-manage_project-plan': 'Project Plan',
     'project-manage_project-member': 'Project Members',
+    'project-manage_project-duty': 'Project Duty',
     'project-manage_bug-manage_failed-bug': 'Failed Bug Management',
     'project-manage_bug-manage_bug-review': 'Unanalyzed Failed Bugs',
     'project-manage_bug-manage_bug-assign': 'Bug Batch Assignment',

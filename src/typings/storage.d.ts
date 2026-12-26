@@ -41,5 +41,7 @@ declare namespace StorageType {
     lastLoginUserId: string;
     /** 项目成员明细：用户 id → 上次选择的项目 id */
     projectMemberLastProject: Record<string, string>;
+    /** 项目值班管理：用户 id → 上次选择的项目 id */
+    projectDutyLastProject: Record<string, string>;
   }
 }
