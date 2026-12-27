@@ -54,6 +54,7 @@ export interface ActualDutyDisplayItem {
   employeeId: number;
   empName: string;
   groupName: string;
+  postName: string;
   /** 原排班人ID（替班时用于 checkIn origEmployeeId 与展示） */
   origEmployeeId: number;
   origEmpName: string;
@@ -82,6 +83,7 @@ export function getActualDutyItems(
         employeeId: rec.substituteEmployeeId,
         empName: subName,
         groupName: subMember?.groupName ?? '未分组',
+        postName: subMember?.postName ?? '',
         origEmployeeId: rec.employeeId,
         origEmpName: origName,
         status: rec.subStatus || 'pending',
@@ -96,6 +98,7 @@ export function getActualDutyItems(
         employeeId: rec.employeeId,
         empName: origName,
         groupName: origMember?.groupName ?? '未分组',
+        postName: origMember?.postName ?? '',
         origEmployeeId: rec.employeeId,
         origEmpName: origName,
         status: rec.status === 'substitute' ? 'pending' : rec.status,

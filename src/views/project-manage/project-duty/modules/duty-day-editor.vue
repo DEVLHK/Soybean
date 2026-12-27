@@ -194,7 +194,7 @@ function substituteOptionsFor(origEmpId: number) {
   return props.members
     .filter(m => m.employeeId !== origEmpId)
     .map(m => ({
-      label: `${m.empName}（${m.groupName}）`,
+      label: `${m.empName}（${m.groupName}${m.postName ? ` · ${m.postName}` : ''}）`,
       value: m.employeeId
     }));
 }
@@ -361,7 +361,7 @@ function handleSave() {
             >
               <span class="font-600 text-13px text-#1f2937">{{ m.empName }}</span>
             </NCheckbox>
-            <span class="text-11px text-#9ca3af">{{ m.groupName }}</span>
+            <span class="text-11px text-#9ca3af">{{ m.groupName }}{{ m.postName ? ` · ${m.postName}` : '' }}</span>
           </div>
 
           <!-- 调休：免考勤，仅展示标识与简记 -->
@@ -480,7 +480,7 @@ function handleSave() {
                 替 {{ memberMap.get(origRec.employeeId)?.empName ?? `成员#${origRec.employeeId}` }}
               </span>
             </div>
-            <span class="text-11px text-#9ca3af">{{ m.groupName }}</span>
+            <span class="text-11px text-#9ca3af">{{ m.groupName }}{{ m.postName ? ` · ${m.postName}` : '' }}</span>
           </div>
 
           <div class="flex items-center gap-6px mt-8px flex-wrap">

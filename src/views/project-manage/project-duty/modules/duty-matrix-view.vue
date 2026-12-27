@@ -193,7 +193,7 @@ function onCellClick(dateStr: string, empId: number) {
       <table class="duty-matrix-table">
         <thead>
           <tr>
-            <th class="col-sticky-left">成员 / 分组</th>
+            <th class="col-sticky-left">成员 / 分组·岗位</th>
             <th
               v-for="(d, idx) in monthDays"
               :key="d.dateStr"
@@ -234,7 +234,9 @@ function onCellClick(dateStr: string, empId: number) {
           <tr v-for="m in visibleMembers" :key="m.employeeId">
             <td class="col-sticky-left member-cell">
               <div class="member-name">{{ m.empName }}</div>
-              <div class="member-group">{{ m.groupName }}</div>
+              <div class="member-group" :title="`${m.groupName}${m.postName ? ` · ${m.postName}` : ''}`">
+                {{ m.groupName }}{{ m.postName ? ` · ${m.postName}` : '' }}
+              </div>
             </td>
 
             <td
@@ -465,8 +467,8 @@ function onCellClick(dateStr: string, empId: number) {
   position: sticky;
   left: 0;
   z-index: 3;
-  width: 136px;
-  min-width: 136px;
+  width: 164px;
+  min-width: 164px;
   padding: 8px 12px;
   text-align: left;
   background: #fff;
@@ -580,6 +582,9 @@ thead .col-summary {
   font-size: 11px;
   color: #9ca3af;
   line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .col-day-cell {

@@ -136,7 +136,7 @@ function filteredItems(dateStr: string) {
           </div>
 
           <div class="week-card-sub">
-            {{ item.groupName }} ·
+            {{ item.groupName }}{{ item.postName ? ` · ${item.postName}` : '' }} ·
             <template v-if="isCompLeaveDate(d.dateStr)">调休 · 免考勤</template>
             <template v-else-if="item.status === 'confirmed'">
               {{ item.isSubstitute ? '替班已出勤' : '已出勤' }} {{ item.checkInTime }}
