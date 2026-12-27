@@ -549,6 +549,7 @@ onMounted(async () => {
             :filtered-member-ids="filteredMemberIds"
             :only-unscheduled="onlyUnscheduled"
             :can-schedule="canSchedule"
+            :can-check-in="canCheckIn"
             :holiday-map="holidayMap"
             @update:only-unscheduled="val => (onlyUnscheduled = val)"
             @select-date="(d: string) => (selectedDate = d)"

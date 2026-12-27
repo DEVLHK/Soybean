@@ -88,6 +88,7 @@ watch(visible, val => {
       key-field="key"
       label-field="label"
       :checkable="!readonly"
+      cascade
       expand-on-click
       virtual-scroll
       block-line

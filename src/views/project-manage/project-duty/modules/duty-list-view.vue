@@ -21,6 +21,7 @@ interface Props {
   filteredMemberIds: Set<number> | null;
   onlyUnscheduled: boolean;
   canSchedule: boolean;
+  canCheckIn: boolean;
 }
 
 const props = defineProps<Props>();
@@ -146,7 +147,7 @@ const rows = computed(() => {
             <td class="text-center whitespace-nowrap">
               <div class="inline-flex items-center gap-10px">
                 <button type="button" class="op-link is-primary" @click="emit('selectDate', r.dateStr)">
-                  {{ r.compLeave ? (canSchedule ? '编辑' : '查看') : '编辑' }}
+                  {{ (r.compLeave ? canSchedule : canSchedule || canCheckIn) ? '编辑' : '查看' }}
                 </button>
                 <NPopconfirm
                   v-if="canSchedule && r.counts.planned > 0"

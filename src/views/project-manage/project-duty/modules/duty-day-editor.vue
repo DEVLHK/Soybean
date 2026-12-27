@@ -119,6 +119,7 @@ const SUB_STATUS_OPTIONS: { key: Api.ProjectDuty.SubDutyStatus; label: string }[
 ];
 const isWeekend = computed(() => isWeekendDate(props.dutyDate));
 const canEditStatus = computed(() => props.canSchedule || props.canCheckIn);
+const canSave = computed(() => (isCompLeaveSelected.value ? props.canSchedule : canEditStatus.value));
 
 /** 反向索引：替班人ID -> 原排班人的 DraftRecord 列表（实现替班人条目自动琥珀高亮联动） */
 const substituteTasksByEmp = computed(() => {
@@ -200,6 +201,7 @@ function substituteOptionsFor(origEmpId: number) {
 }
 
 async function onFileSelected(event: Event, rec: DraftRecord, proofRole: Api.ProjectDuty.ProofRole) {
+  if (!canEditStatus.value) return;
   const input = event.target as HTMLInputElement;
   const files = Array.from(input.files ?? []);
   input.value = '';
@@ -241,6 +243,7 @@ async function onFileSelected(event: Event, rec: DraftRecord, proofRole: Api.Pro
 }
 
 async function removeProof(rec: DraftRecord, proofRole: Api.ProjectDuty.ProofRole, proofId: number) {
+  if (!canEditStatus.value) return;
   const list = proofRole === 'self' ? rec.proofs : rec.subProofs;
   const idx = list.findIndex(p => p.id === proofId);
   if (idx >= 0) {
@@ -253,6 +256,7 @@ async function removeProof(rec: DraftRecord, proofRole: Api.ProjectDuty.ProofRol
 }
 
 function handleSave() {
+  if (!canSave.value) return;
   if (!selectedShiftId.value) {
     window.$message?.warning('请先选择值班班次');
     return;
@@ -373,6 +377,7 @@ function handleSave() {
               :value="draftMap.get(m.employeeId)!.note"
               size="small"
               class="mt-8px"
+              :disabled="!canSchedule"
               placeholder="调休简记（选填）"
               @update:value="val => (draftMap.get(m.employeeId)!.note = val)"
             />
@@ -400,7 +405,7 @@ function handleSave() {
                 <span class="text-11px text-#6b7280">
                   值班截图凭证（必填，已传 {{ draftMap.get(m.employeeId)!.proofs.length }} 张）
                 </span>
-                <label class="upload-trigger">
+                <label v-if="canEditStatus" class="upload-trigger">
                   {{ uploadingKey === `self-${m.employeeId}` ? '上传中...' : '+ 上传截图' }}
                   <input
                     type="file"
@@ -420,6 +425,7 @@ function handleSave() {
                     @click="emit('openLightbox', draftMap.get(m.employeeId)!.proofs, idx)"
                   />
                   <button
+                    v-if="canEditStatus"
                     type="button"
                     class="proof-del-btn"
                     title="移除截图"
@@ -438,6 +444,7 @@ function handleSave() {
                 :value="draftMap.get(m.employeeId)!.substituteEmployeeId"
                 :options="substituteOptionsFor(m.employeeId)"
                 size="small"
+                :disabled="!canEditStatus"
                 placeholder="请选择替班人员"
                 filterable
                 @update:value="
@@ -460,6 +467,7 @@ function handleSave() {
               :value="draftMap.get(m.employeeId)!.note"
               size="small"
               class="mt-8px"
+              :disabled="!canEditStatus"
               placeholder="值班简记 / 无异常（选填）"
               @update:value="val => (draftMap.get(m.employeeId)!.note = val)"
             />
@@ -507,7 +515,7 @@ function handleSave() {
           <div v-if="origRec.subStatus === 'confirmed'" class="proof-box mt-8px">
             <div class="proof-box-head">
               <span class="text-11px text-#6b7280">替班截图凭证（必填，已传 {{ origRec.subProofs.length }} 张）</span>
-              <label class="upload-trigger">
+              <label v-if="canEditStatus" class="upload-trigger">
                 {{ uploadingKey === `substitute-${origRec.employeeId}` ? '上传中...' : '+ 上传截图' }}
                 <input
                   type="file"
@@ -527,6 +535,7 @@ function handleSave() {
                   @click="emit('openLightbox', origRec.subProofs, idx)"
                 />
                 <button
+                  v-if="canEditStatus"
                   type="button"
                   class="proof-del-btn"
                   title="移除截图"
@@ -543,6 +552,7 @@ function handleSave() {
             :value="origRec.subNote"
             size="small"
             class="mt-8px"
+            :disabled="!canEditStatus"
             placeholder="替班值班简记 / 无异常（选填）"
             @update:value="val => (origRec.subNote = val)"
           />
@@ -573,15 +583,8 @@ function handleSave() {
         placeholder="如：周末全链路巡检与压测保障"
       />
 
-      <div class="flex items-center gap-8px mt-12px">
-        <NButton
-          type="primary"
-          color="#646cff"
-          class="flex-1"
-          :loading="saving"
-          :disabled="!canEditStatus"
-          @click="handleSave"
-        >
+      <div v-if="canSave || canSchedule" class="flex items-center gap-8px mt-12px">
+        <NButton v-if="canSave" type="primary" color="#646cff" class="flex-1" :loading="saving" @click="handleSave">
           {{ isCompLeaveSelected ? '保存调休' : '保存排班' }}（{{ selectedCount }}人）
         </NButton>
         <NPopconfirm v-if="canSchedule" positive-text="确认清空" negative-text="取消" @positive-click="emit('clear')">
@@ -591,6 +594,7 @@ function handleSave() {
           确认清空 {{ dutyDate }} 当日的全部排班与出勤凭证？
         </NPopconfirm>
       </div>
+      <div v-else class="mt-12px text-12px text-#9ca3af text-center">当前账号仅有查看权限，无法编辑排班或核销考勤</div>
     </div>
   </div>
 </template>
