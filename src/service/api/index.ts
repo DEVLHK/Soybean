@@ -13,3 +13,4 @@ export * from './project-list';
 export * from './country-holiday';
 export * from './project-holiday';
 export * from './common-code';
+export * from './release-manage';

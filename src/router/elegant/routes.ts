@@ -926,6 +926,43 @@ export const generatedRoutes: GeneratedRoute[] = [
         }
       },
       {
+        name: 'project-manage_release-manage',
+        path: '/project-manage/release-manage',
+        meta: {
+          title: 'project-manage_release-manage',
+          i18nKey: 'route.project-manage_release-manage'
+        },
+        children: [
+          {
+            name: 'project-manage_release-manage_release-apply',
+            path: '/project-manage/release-manage/release-apply',
+            component: 'view.project-manage_release-manage_release-apply',
+            meta: {
+              title: 'project-manage_release-manage_release-apply',
+              i18nKey: 'route.project-manage_release-manage_release-apply'
+            }
+          },
+          {
+            name: 'project-manage_release-manage_release-manual',
+            path: '/project-manage/release-manage/release-manual',
+            component: 'view.project-manage_release-manage_release-manual',
+            meta: {
+              title: 'project-manage_release-manage_release-manual',
+              i18nKey: 'route.project-manage_release-manage_release-manual'
+            }
+          },
+          {
+            name: 'project-manage_release-manage_release-workflow',
+            path: '/project-manage/release-manage/release-workflow',
+            component: 'view.project-manage_release-manage_release-workflow',
+            meta: {
+              title: 'project-manage_release-manage_release-workflow',
+              i18nKey: 'route.project-manage_release-manage_release-workflow'
+            }
+          }
+        ]
+      },
+      {
         name: 'project-manage_task-monitor',
         path: '/project-manage/task-monitor',
         component: 'view.project-manage_task-monitor',

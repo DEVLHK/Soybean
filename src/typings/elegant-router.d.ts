@@ -120,6 +120,10 @@ declare module "@elegant-router/types" {
     "project-manage_project-list": "/project-manage/project-list";
     "project-manage_project-member": "/project-manage/project-member";
     "project-manage_project-plan": "/project-manage/project-plan";
+    "project-manage_release-manage": "/project-manage/release-manage";
+    "project-manage_release-manage_release-apply": "/project-manage/release-manage/release-apply";
+    "project-manage_release-manage_release-manual": "/project-manage/release-manage/release-manual";
+    "project-manage_release-manage_release-workflow": "/project-manage/release-manage/release-workflow";
     "project-manage_task-monitor": "/project-manage/task-monitor";
     "schedule-manage": "/schedule-manage";
     "schedule-manage_scheduler-job": "/schedule-manage/scheduler-job";
@@ -274,6 +278,9 @@ declare module "@elegant-router/types" {
     | "project-manage_project-list"
     | "project-manage_project-member"
     | "project-manage_project-plan"
+    | "project-manage_release-manage_release-apply"
+    | "project-manage_release-manage_release-manual"
+    | "project-manage_release-manage_release-workflow"
     | "project-manage_task-monitor"
     | "schedule-manage_scheduler-job"
     | "schedule-manage_script-manage"
