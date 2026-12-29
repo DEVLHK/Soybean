@@ -11,16 +11,21 @@ export function fetchGetKmsConfig() {
 }
 
 /** KMS Secret：本项目的 K8s Namespace 下拉列表 */
-export function fetchGetKmsNamespaces(projectId: string) {
+export function fetchGetKmsNamespaces(projectId: string, targetEnv: string, releaseId?: number | null) {
   return request<Api.ReleaseManage.KmsNamespaceList>({
     url: `${APPLY}/getKmsNamespaces`,
     method: 'post',
-    data: { projectId }
+    data: { projectId, targetEnv, ...(releaseId ? { releaseId } : {}) }
   });
 }
 
 /** KMS Secret：快捷添加 K8s Namespace（需按钮权限 B_RELEASE_APPLY::BTN_ADD_NAMESPACE） */
-export function fetchAddKmsNamespace(data: { projectId: string; namespace: string }) {
+export function fetchAddKmsNamespace(data: {
+  projectId: string;
+  namespace: string;
+  targetEnv: string;
+  releaseId?: number;
+}) {
   return request<Api.ReleaseManage.KmsNamespaceList & { namespace: string }>({
     url: `${APPLY}/addKmsNamespace`,
     method: 'post',
@@ -29,17 +34,19 @@ export function fetchAddKmsNamespace(data: { projectId: string; namespace: strin
 }
 
 /** DB Script：本项目及全局的数据库信息下拉选项 */
-export function fetchGetDbOptions(projectId: string) {
+export function fetchGetDbOptions(projectId: string, targetEnv: string, releaseId?: number | null) {
   return request<Api.ReleaseManage.DbOptionsOutput>({
     url: `${APPLY}/getDbOptions`,
     method: 'post',
-    data: { projectId }
+    data: { projectId, targetEnv, ...(releaseId ? { releaseId } : {}) }
   });
 }
 
 /** DB Script：添加数据库信息下拉选项（后端按字段检查独立按钮权限） */
 export function fetchAddDbOption(data: {
   projectId: string;
+  targetEnv: string;
+  releaseId?: number;
   type: 'DB_IP' | 'DB_NAME' | 'DB_SCHEMA' | 'DB_EXEC_USER' | 'NACOS_GROUP';
   value: string;
   cnDescription: string;

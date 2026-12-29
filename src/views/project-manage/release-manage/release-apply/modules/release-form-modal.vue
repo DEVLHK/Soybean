@@ -24,12 +24,6 @@ defineOptions({ name: 'ReleaseFormModal' });
 /** KMS Secret：映射与本项目 Namespace 列表（只读预览用） */
 const kmsConfig = ref<Api.ReleaseManage.KmsConfig | null>(null);
 const namespaceOptions = ref<{ label: string; value: string }[]>([]);
-async function loadKms(pid: string) {
-  const [cfg, ns] = await Promise.all([fetchGetKmsConfig(), pid ? fetchGetKmsNamespaces(pid) : Promise.resolve(null)]);
-  if (!cfg.error && cfg.data) kmsConfig.value = cfg.data;
-  namespaceOptions.value = ns && !ns.error && ns.data ? (ns.data.list || []).map(v => ({ label: v, value: v })) : [];
-}
-
 /**
  * create：新建发版申请，只填基本信息与发版窗口，保存为草稿
  * editBasic：编辑基本信息与发版窗口（其余字段原样回传，不改动交付物）
@@ -79,6 +73,8 @@ function emptyForm(): Form {
 }
 
 const form = ref<Form>(emptyForm());
+/** 已保存发版单按单号确定分组；编辑中切换环境时预览新选择的环境 */
+const savedTargetEnv = ref('');
 const reqNo = ref('');
 const status = ref('');
 const loading = ref(false);
@@ -148,6 +144,22 @@ const modalTitle = computed(() => {
 });
 const noDeliverables = computed(() => form.value.deliverables.length === 0);
 
+let kmsLoadSeq = 0;
+async function loadKms(pid: string) {
+  kmsLoadSeq += 1;
+  const kmsSeq = kmsLoadSeq;
+  const env = form.value.targetEnv || '';
+  namespaceOptions.value = [];
+  const releaseId = props.editId && env === savedTargetEnv.value ? props.editId : null;
+  const [cfg, ns] = await Promise.all([
+    fetchGetKmsConfig(),
+    pid ? fetchGetKmsNamespaces(pid, env, releaseId) : Promise.resolve(null)
+  ]);
+  if (!cfg.error && cfg.data) kmsConfig.value = cfg.data;
+  if (kmsSeq !== kmsLoadSeq || pid !== form.value.projectId || env !== (form.value.targetEnv || '')) return;
+  namespaceOptions.value = ns && !ns.error && ns.data ? (ns.data.list || []).map(v => ({ label: v, value: v })) : [];
+}
+
 watch(visible, async show => {
   if (!show) return;
   formErr.value = '';
@@ -171,6 +183,7 @@ watch(visible, async show => {
     (Object.keys(next) as (keyof Form)[]).forEach(k => {
       if (k !== 'deliverables') (next as any)[k] = data[k];
     });
+    savedTargetEnv.value = data.targetEnv || '';
     next.manualIds = [...data.manualIds];
     next.deliverables = data.deliverables.map(d => ({ ...d, key: ++seq, files: d.files || [] }));
     const derived = Array.from(new Set(next.deliverables.map(d => d.deliverableType).filter(Boolean)));
@@ -223,6 +236,22 @@ function openManual(id: number) {
   const href = router.resolve({ name: RELEASE_ROUTES.MANUAL, query: { id: String(id) } }).href;
   window.open(href, '_blank', 'noopener');
 }
+
+watch(
+  () => [form.value.projectId, form.value.targetEnv] as const,
+  ([pid]) => {
+    if (loading.value) return;
+    if (!visible.value) {
+      kmsLoadSeq += 1;
+      namespaceOptions.value = [];
+      return;
+    }
+    kmsLoadSeq += 1;
+    namespaceOptions.value = [];
+    if (form.value.deliverables.some(d => d.deliverableType === KMS_TYPE)) loadKms(pid);
+  },
+  { flush: 'sync' }
+);
 
 watch(
   () => projectContext.activeProjectId,

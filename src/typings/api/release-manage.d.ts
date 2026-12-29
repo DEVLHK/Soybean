@@ -226,6 +226,9 @@ declare namespace Api {
     interface DbOptionsOutput {
       projectId: string;
       options: DbOptionMap;
+      types?: Record<string, string>;
+      mappingErrors?: Record<string, string>;
+      envMessage?: string;
     }
 
     interface DeliverableInput {
@@ -400,6 +403,8 @@ declare namespace Api {
     interface KmsNamespaceList {
       projectId: string;
       list: string[];
+      type?: string;
+      envMessage?: string;
     }
   }
 }

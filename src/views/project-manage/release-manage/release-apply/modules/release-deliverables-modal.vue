@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { useMessage } from 'naive-ui';
-import { fetchAddCommonCode, fetchGetCommonCodeOptions } from '@/service/api/common-code';
+import { fetchAddCommonCode, fetchGetReleaseEnvCodeOptions } from '@/service/api/common-code';
 import type { CommonCodeItem } from '@/service/api/common-code';
 import {
   fetchGetReleaseDetail,
@@ -252,6 +252,22 @@ const currentUser = computed(() => props.dict.base.value?.currentUser || null);
 const currentUserId = computed(() => (currentUser.value ? String(currentUser.value.id) : ''));
 const projectId = computed(() => detail.value?.projectId || '');
 
+const optionContext = computed(() =>
+  JSON.stringify([detail.value?.id ?? null, detail.value?.reqNo || '', projectId.value, detail.value?.targetEnv || ''])
+);
+type OptionGroup = 'image' | 'app' | 'kms' | 'db';
+const optionSeq: Record<OptionGroup, number> = { image: 0, app: 0, kms: 0, db: 0 };
+const envCodeTypes = ref<Record<string, string>>({});
+const envMappingErrors = ref<Record<string, string>>({});
+const EMPTY_ENV_MSG = '发版单的目标环境为空，仅显示各环境通用的下拉选项，无法新增；请先选择目标环境';
+
+function beginOptionLoad(group: OptionGroup) {
+  optionSeq[group] += 1;
+  const loadSeq = optionSeq[group];
+  const context = optionContext.value;
+  return () => loadSeq === optionSeq[group] && context === optionContext.value;
+}
+
 const { hasAuth } = useAuth();
 const canAddNamespace = computed(() => hasAuth(RELEASE_PERMS.ADD_NAMESPACE));
 const kmsConfig = ref<Api.ReleaseManage.KmsConfig | null>(null);
@@ -265,12 +281,21 @@ const namespaceOptions = computed(() => kmsNamespaces.value.map(v => ({ label: v
 const targetEnv = computed(() => detail.value?.targetEnv || '');
 
 async function loadKms() {
+  const current = beginOptionLoad('kms');
+  const pid = projectId.value;
+  const env = targetEnv.value;
+  kmsNamespaces.value = [];
+  envCodeTypes.value.kms = '';
   const [cfg, ns] = await Promise.all([
     fetchGetKmsConfig(),
-    projectId.value ? fetchGetKmsNamespaces(projectId.value) : Promise.resolve(null)
+    pid ? fetchGetKmsNamespaces(pid, env, detail.value?.id) : Promise.resolve(null)
   ]);
   if (!cfg.error && cfg.data) kmsConfig.value = cfg.data;
-  if (ns && !ns.error && ns.data) kmsNamespaces.value = ns.data.list || [];
+  if (current() && ns && !ns.error && ns.data) {
+    kmsNamespaces.value = ns.data.list || [];
+    envCodeTypes.value.kms = ns.data.type || '';
+    envMappingErrors.value.kms = ns.data.envMessage || '';
+  }
 }
 
 /** 同一发版单内 Namespace 重复的行 key */
@@ -326,8 +351,27 @@ const nsDraftError = computed(() => {
   return '';
 });
 
+function ensureOptionEnv(group: string) {
+  if (!targetEnv.value.trim()) {
+    message.warning(EMPTY_ENV_MSG);
+    return false;
+  }
+  const error = envMappingErrors.value[group];
+  if (error) {
+    message.warning(error);
+    // 重新读取配置，管理员补齐映射后可再次添加
+    if (group === 'kms') loadKms();
+    else if (group === 'image') loadImageCodes();
+    else if (group === 'app') loadAppCodes();
+    else loadDbOptions();
+    return false;
+  }
+  return true;
+}
+
 function openNamespaceModal(rowKey?: number) {
-  if (!canAddNamespace.value) return;
+  if (!canAddNamespace.value || !ensureOptionEnv('kms')) return;
+  if (!envCodeTypes.value.kms) loadKms();
   nsTargetRowKey.value = rowKey ?? null;
   nsDraft.value = '';
   nsModalVisible.value = true;
@@ -343,10 +387,21 @@ async function saveNamespace() {
     message.warning(nsDraftError.value);
     return;
   }
+  if (!targetEnv.value) {
+    message.warning(EMPTY_ENV_MSG);
+    return;
+  }
   nsSaving.value = true;
-  const { data, error } = await fetchAddKmsNamespace({ projectId: projectId.value, namespace: ns });
+  const context = optionContext.value;
+  const { data, error } = await fetchAddKmsNamespace({
+    projectId: projectId.value,
+    namespace: ns,
+    targetEnv: targetEnv.value,
+    releaseId: detail.value?.id
+  });
   nsSaving.value = false;
-  if (error || !data) return;
+  if (error || !data || context !== optionContext.value) return;
+  optionSeq.kms += 1;
   kmsNamespaces.value = data.list || [];
   message.success(`已添加 Namespace ${ns}`);
   nsModalVisible.value = false;
@@ -370,13 +425,37 @@ function submitterLabel(d: Row) {
 }
 
 async function loadImageCodes() {
-  const { data, error } = await fetchGetCommonCodeOptions(IMAGE_CODE_TYPE, projectId.value || undefined);
-  if (!error) imageCodes.value = data;
+  const current = beginOptionLoad('image');
+  imageCodes.value = [];
+  envCodeTypes.value.image = '';
+  const { data, type, error, envMessage } = await fetchGetReleaseEnvCodeOptions(
+    IMAGE_CODE_TYPE,
+    projectId.value,
+    targetEnv.value,
+    detail.value?.id
+  );
+  if (current() && !error) {
+    imageCodes.value = data;
+    envCodeTypes.value.image = type;
+    envMappingErrors.value.image = envMessage;
+  }
 }
 
 async function loadAppCodes() {
-  const { data, error } = await fetchGetCommonCodeOptions(APP_CODE_TYPE, projectId.value || undefined);
-  if (!error) appCodes.value = data;
+  const current = beginOptionLoad('app');
+  appCodes.value = [];
+  envCodeTypes.value.app = '';
+  const { data, type, error, envMessage } = await fetchGetReleaseEnvCodeOptions(
+    APP_CODE_TYPE,
+    projectId.value,
+    targetEnv.value,
+    detail.value?.id
+  );
+  if (current() && !error) {
+    appCodes.value = data;
+    envCodeTypes.value.app = type;
+    envMappingErrors.value.app = envMessage;
+  }
 }
 
 /** App Name 下拉基础选项（当前值不在字典中时由卡片自行补入） */
@@ -388,6 +467,8 @@ const appOptions = computed(() =>
 );
 
 function openAppModal(rowKey?: number) {
+  if (!ensureOptionEnv('app')) return;
+  if (!envCodeTypes.value.app) loadAppCodes();
   appTargetRowKey.value = rowKey ?? null;
   appForm.value = {
     projectId: projectId.value || '*',
@@ -404,10 +485,19 @@ async function saveAppCode() {
     message.warning('请填写 App Name');
     return;
   }
+  if (!targetEnv.value) {
+    message.warning(EMPTY_ENV_MSG);
+    return;
+  }
+  const context = optionContext.value;
   appSaving.value = true;
   const { error } = await fetchAddCommonCode({
     projectId: appForm.value.projectId || '*',
     type: APP_CODE_TYPE,
+    splitByEnv: true,
+    releaseId: detail.value?.id,
+    targetEnv: targetEnv.value,
+    releaseProjectId: projectId.value,
     code,
     cnDescription: appForm.value.cnDescription.trim() || code,
     enDescription: appForm.value.enDescription.trim() || code,
@@ -415,10 +505,11 @@ async function saveAppCode() {
     status: 1
   });
   appSaving.value = false;
-  if (error) return;
+  if (error || context !== optionContext.value) return;
   message.success(`已添加 App ${code}`);
   appModalVisible.value = false;
   await loadAppCodes();
+  if (context !== optionContext.value) return;
   if (appTargetRowKey.value !== null) {
     const target = rows.value.find(d => d.key === appTargetRowKey.value);
     if (target && target.mine && target.deliverableType === 'mobile') {
@@ -441,6 +532,8 @@ const imageOptions = computed(() =>
 );
 
 function openImageModal(rowKey?: number) {
+  if (!ensureOptionEnv('image')) return;
+  if (!envCodeTypes.value.image) loadImageCodes();
   imageTargetRowKey.value = rowKey ?? null;
   imageForm.value = {
     projectId: projectId.value || '*',
@@ -457,10 +550,19 @@ async function saveImageCode() {
     message.warning('请填写镜像名');
     return;
   }
+  if (!targetEnv.value) {
+    message.warning(EMPTY_ENV_MSG);
+    return;
+  }
+  const context = optionContext.value;
   imageSaving.value = true;
   const { error } = await fetchAddCommonCode({
     projectId: imageForm.value.projectId || '*',
     type: IMAGE_CODE_TYPE,
+    splitByEnv: true,
+    releaseId: detail.value?.id,
+    targetEnv: targetEnv.value,
+    releaseProjectId: projectId.value,
     code,
     cnDescription: imageForm.value.cnDescription.trim() || code,
     enDescription: imageForm.value.enDescription.trim() || code,
@@ -468,10 +570,11 @@ async function saveImageCode() {
     status: 1
   });
   imageSaving.value = false;
-  if (error) return;
+  if (error || context !== optionContext.value) return;
   message.success(`已添加镜像 ${code}`);
   imageModalVisible.value = false;
   await loadImageCodes();
+  if (context !== optionContext.value) return;
   if (imageTargetRowKey.value !== null) {
     const target = rows.value.find(d => d.key === imageTargetRowKey.value);
     if (target && target.mine && target.deliverableType === 'docker') {
@@ -575,8 +678,14 @@ function toRow(d: Api.ReleaseManage.Deliverable, applicantId: number): Row {
   };
 }
 
+let detailLoadSeq = 0;
 watch(visible, async show => {
+  detailLoadSeq += 1;
+  const openSeq = detailLoadSeq;
   if (!show) {
+    (Object.keys(optionSeq) as OptionGroup[]).forEach(group => {
+      optionSeq[group] += 1;
+    });
     cleanupAllSessionFiles();
     return;
   }
@@ -589,8 +698,11 @@ watch(visible, async show => {
     return;
   }
   loading.value = true;
+  const releaseId = props.releaseId;
   if (!props.dict.base.value) await props.dict.load();
-  const { data, error } = await fetchGetReleaseDetail(props.releaseId);
+  if (openSeq !== detailLoadSeq) return;
+  const { data, error } = await fetchGetReleaseDetail(releaseId);
+  if (openSeq !== detailLoadSeq) return;
   loading.value = false;
   if (error || !data) {
     visible.value = false;
@@ -757,16 +869,21 @@ const dbAddForm = ref({ value: '', cnDescription: '', enDescription: '' });
 const dbAddMeta = computed(() => OPTION_FIELDS.find(f => f.key === dbAddField.value)!);
 
 async function loadDbOptions() {
+  const current = beginOptionLoad('db');
   const pid = projectId.value;
   dbOptions.value = emptyDbOptions();
   if (!pid) return;
-  const { data, error } = await fetchGetDbOptions(pid);
-  if (!error && data && pid === projectId.value) dbOptions.value = { ...emptyDbOptions(), ...data.options };
+  const { data, error } = await fetchGetDbOptions(pid, targetEnv.value, detail.value?.id);
+  if (current() && !error && data) {
+    dbOptions.value = { ...emptyDbOptions(), ...data.options };
+    for (const f of OPTION_FIELDS) envMappingErrors.value[f.key] = data.mappingErrors?.[f.key] || '';
+  }
 }
 
 function openDbAdd(row: Row, field: OptionFieldKey) {
   const expected = field === 'nacosGroup' ? 'nacos' : 'db';
   if (!row.mine || row.deliverableType !== expected || !dbAddPermissions.value[field]) return;
+  if (!ensureOptionEnv(field)) return;
   dbAddField.value = field;
   dbAddRowKey.value = row.key;
   dbAddForm.value = { value: '', cnDescription: '', enDescription: '' };
@@ -793,28 +910,39 @@ async function saveDbOption() {
     dbAddError.value = `${dbAddMeta.value.label}「${val}」已存在，请直接在下拉框中选择`;
     return;
   }
+  if (!targetEnv.value) {
+    dbAddError.value = EMPTY_ENV_MSG;
+    return;
+  }
   dbAddSaving.value = true;
   dbAddError.value = '';
   try {
     const pid = projectId.value;
+    const env = targetEnv.value;
+    const context = optionContext.value;
     const { data, error } = await fetchAddDbOption({
       projectId: pid,
+      targetEnv: env,
+      releaseId: detail.value?.id,
       type: DB_OPTION_TYPES[field],
       value: form.value.trim(),
       cnDescription: form.cnDescription.trim(),
       enDescription: form.enDescription.trim()
     });
+    if (context !== optionContext.value) return;
     if (error || !data) {
       dbAddError.value = error?.message || '添加失败，请重试';
       return;
     }
-    if (pid !== projectId.value) return;
-    const refreshed = await fetchGetDbOptions(pid);
-    if (pid !== projectId.value) return;
-    dbOptions.value = {
-      ...emptyDbOptions(),
-      ...(!refreshed.error && refreshed.data ? refreshed.data.options : data.options)
-    };
+    const current = beginOptionLoad('db');
+    const refreshed = await fetchGetDbOptions(pid, env, detail.value?.id);
+    if (context !== optionContext.value) return;
+    if (current()) {
+      dbOptions.value = {
+        ...emptyDbOptions(),
+        ...(!refreshed.error && refreshed.data ? refreshed.data.options : data.options)
+      };
+    }
     const target = rows.value.find(r => r.key === dbAddRowKey.value);
     if (target) changeOptionField(target, field, data.value);
     dbAddVisible.value = false;
@@ -823,6 +951,23 @@ async function saveDbOption() {
     dbAddSaving.value = false;
   }
 }
+
+/** 发版单目标环境变化时重新加载交付物下拉；保留已选值，由保存校验提示 */
+watch(
+  () => [detail.value?.id ?? null, projectId.value, targetEnv.value, detail.value?.reqNo || ''] as const,
+  (_currentContext, previousContext) => {
+    const oldId = previousContext[0];
+    if (!visible.value || !detail.value || oldId === null) return;
+    nsModalVisible.value = false;
+    imageModalVisible.value = false;
+    appModalVisible.value = false;
+    dbAddVisible.value = false;
+    envCodeTypes.value = {};
+    envMappingErrors.value = {};
+    Promise.all([loadImageCodes(), loadAppCodes(), loadKms(), loadDbOptions()]);
+  },
+  { flush: 'sync' }
+);
 
 const dbAddTitle = computed(() =>
   dbAddField.value === 'nacosGroup'
@@ -1163,7 +1308,7 @@ async function save() {
     <NForm label-placement="top" size="small" :show-feedback="false" class="flex-col gap-12px">
       <div class="grid-2">
         <NFormItem label="字典类型 Type">
-          <NInput value="K8S_NAMESPACE" disabled />
+          <NInput :value="envCodeTypes.kms || ''" :placeholder="targetEnv ? '加载中' : '请先选择目标环境'" disabled />
         </NFormItem>
         <NFormItem label="归属范围">
           <NInput :value="`当前项目（${projectId}）`" disabled />
@@ -1179,7 +1324,7 @@ async function save() {
         />
       </NFormItem>
       <div v-if="nsDraftError" class="text-12px text-#d03050">{{ nsDraftError }}</div>
-      <div class="text-12px text-#94a3b8">Namespace 按项目保存，不分环境；添加后会自动选中。</div>
+      <div class="text-12px text-#94a3b8">Namespace 按当前项目和发版单目标环境保存；添加后会自动选中。</div>
     </NForm>
     <template #footer>
       <div class="flex justify-end gap-8px">
@@ -1206,7 +1351,7 @@ async function save() {
     <NForm label-placement="top" size="small" :show-feedback="false" class="flex-col gap-12px">
       <div class="grid-2">
         <NFormItem label="字典类型 Type">
-          <NInput :value="IMAGE_CODE_TYPE" disabled />
+          <NInput :value="envCodeTypes.image || ''" :placeholder="targetEnv ? '加载中' : '请先选择目标环境'" disabled />
         </NFormItem>
         <NFormItem label="归属范围">
           <NSelect
@@ -1251,7 +1396,7 @@ async function save() {
     <NForm label-placement="top" size="small" :show-feedback="false" class="flex-col gap-12px">
       <div class="grid-2">
         <NFormItem label="字典类型 Type">
-          <NInput :value="APP_CODE_TYPE" disabled />
+          <NInput :value="envCodeTypes.app || ''" :placeholder="targetEnv ? '加载中' : '请先选择目标环境'" disabled />
         </NFormItem>
         <NFormItem label="归属范围">
           <NSelect

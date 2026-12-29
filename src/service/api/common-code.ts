@@ -62,7 +62,37 @@ export async function fetchGetCommonCodeOptions(type: string, projectId?: string
   };
 }
 
+/** 发版交付物：镜像名 / App Name 按环境读取，分组名由后端返回 */
+export async function fetchGetReleaseEnvCodeOptions(
+  type: 'RELESE_IMAGE' | 'RELEASE_APP',
+  projectId: string,
+  targetEnv: string,
+  releaseId?: number | null
+) {
+  const { data, error } = await request<{ list: CommonCodeItem[]; type?: string; envMessage?: string }>({
+    url: `${PREFIX}/getOptions`,
+    method: 'get',
+    params: {
+      type,
+      ...(projectId ? { projectId } : {}),
+      splitByEnv: true,
+      targetEnv,
+      ...(releaseId ? { releaseId } : {})
+    }
+  });
+  return {
+    data: data?.list ?? [],
+    type: data?.type ?? '',
+    envMessage: data?.envMessage ?? '',
+    error
+  };
+}
+
 export function fetchAddCommonCode(data: {
+  releaseId?: number;
+  splitByEnv?: boolean;
+  targetEnv?: string;
+  releaseProjectId?: string;
   projectId: string;
   type: string;
   code: string;
