@@ -1,5 +1,5 @@
 <script setup lang="tsx">
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { NButton, NTag } from 'naive-ui';
 import type { DataTableColumns } from 'naive-ui';
 import {
@@ -205,6 +205,45 @@ const uploadId = ref('');
 const receivedIndexes = ref<Set<number>>(new Set());
 const confirmedBytes = ref(0);
 const precheck = ref<Api.OnlineUpdate.UploadCompleteResult | null>(null);
+
+// ==================== 发布终态提示 ====================
+
+const terminalPhase = ref('');
+/** 发布任务已创建且未到终态 */
+const running = computed(() => Boolean(props.taskId) && !terminalPhase.value);
+
+watch(
+  () => props.taskId,
+  () => {
+    terminalPhase.value = '';
+  }
+);
+
+function handleTerminal(phase: string, task: Api.OnlineUpdate.TaskDetail | null) {
+  terminalPhase.value = phase;
+  // 本次上传已用于发布，清空后可重新选择文件再次发布
+  if (uploadStage.value.status === 'done') handleReselect();
+  emit('terminal', phase, task);
+}
+
+const terminalView = computed(() => {
+  switch (terminalPhase.value) {
+    case 'SUCCESS':
+      return {
+        type: 'success' as const,
+        title: $t('page.manage.onlineUpdate.front.okTitle'),
+        body: $t('page.manage.onlineUpdate.front.okBody')
+      };
+    case 'ROLLED_BACK':
+      return {
+        type: 'warning' as const,
+        title: $t('page.manage.onlineUpdate.front.rollbackTitle'),
+        body: $t('page.manage.onlineUpdate.front.rollbackBody')
+      };
+    default:
+      return null;
+  }
+});
 
 const publishDisabled = computed(() => {
   if (!props.overview?.layoutOk) return true;
@@ -567,7 +606,7 @@ const precheckColumns: DataTableColumns<Api.OnlineUpdate.PrecheckItem> = [
 <template>
   <NCard :title="$t('page.manage.onlineUpdate.front.title')" :bordered="false" size="small" class="card-wrapper">
     <!-- 选择区 -->
-    <NRadioGroup v-model:value="source" class="mb-8px" :disabled="Boolean(taskId)">
+    <NRadioGroup v-model:value="source" class="mb-8px" :disabled="running">
       <NRadioButton value="folder">{{ $t('page.manage.onlineUpdate.front.sourceFolder') }}</NRadioButton>
       <NRadioButton value="zip">{{ $t('page.manage.onlineUpdate.front.sourceZip') }}</NRadioButton>
     </NRadioGroup>
@@ -587,7 +626,7 @@ const precheckColumns: DataTableColumns<Api.OnlineUpdate.PrecheckItem> = [
         }}
       </NButton>
       <div class="mt-4px flex items-center gap-8px">
-        <NSwitch v-model:value="ignoreMap" size="small" :disabled="Boolean(taskId)" />
+        <NSwitch v-model:value="ignoreMap" size="small" :disabled="running" />
         <span class="text-13px op-70">{{ $t('page.manage.onlineUpdate.front.ignoreMap') }}</span>
       </div>
     </div>
@@ -679,8 +718,8 @@ const precheckColumns: DataTableColumns<Api.OnlineUpdate.PrecheckItem> = [
 
     <!-- 操作按钮 -->
     <div class="mt-12px flex items-center gap-12px">
-      <NButton type="primary" :disabled="publishDisabled || Boolean(taskId)" @click="emit('publish', uploadId)">
-        {{ taskId ? $t('page.manage.onlineUpdate.front.publishing') : $t('page.manage.onlineUpdate.front.publish') }}
+      <NButton type="primary" :disabled="publishDisabled || running" @click="emit('publish', uploadId)">
+        {{ running ? $t('page.manage.onlineUpdate.front.publishing') : $t('page.manage.onlineUpdate.front.publish') }}
       </NButton>
       <NButton :disabled="uploadStage.status === 'processing'" @click="handleReselect">
         {{ $t('page.manage.onlineUpdate.front.reselect') }}
@@ -696,7 +735,10 @@ const precheckColumns: DataTableColumns<Api.OnlineUpdate.PrecheckItem> = [
       class="mt-12px"
       :title="$t('page.manage.onlineUpdate.front.progressTitle')"
     >
-      <TaskProgress :task-id="taskId" @terminal="(phase, task) => emit('terminal', phase, task)" />
+      <TaskProgress :key="taskId" :task-id="taskId" @terminal="handleTerminal" />
+      <NAlert v-if="terminalView" :type="terminalView.type" class="mt-12px" :title="terminalView.title">
+        {{ terminalView.body }}
+      </NAlert>
     </NCard>
   </NCard>
 </template>

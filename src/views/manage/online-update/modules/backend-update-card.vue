@@ -1,5 +1,5 @@
 <script setup lang="tsx">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { NButton, NTag } from 'naive-ui';
 import type { DataTableColumns } from 'naive-ui';
 import { fetchOnlineUpdateBackendPrecheck, fetchOnlineUpdateBackendRun } from '@/service/api';
@@ -12,6 +12,8 @@ defineOptions({ name: 'BackendUpdateCard' });
 interface Props {
   /** 总览（互斥占用 / layoutOk / 当前 commit 门禁） */
   overview: Api.OnlineUpdate.Overview | null;
+  /** 刷新页面后续看的进行中后端更新任务 */
+  resumeTaskId?: string | null;
 }
 
 const props = defineProps<Props>();
@@ -161,11 +163,21 @@ const precheckRows = computed(() => (precheck.value?.checks ?? []).filter(item =
 // ==================== 执行更新 ====================
 
 const taskId = ref<string | null>(null);
+
+watch(
+  () => props.resumeTaskId,
+  id => {
+    if (id && !taskId.value) taskId.value = id;
+  },
+  { immediate: true }
+);
 const confirmShow = ref(false);
 const confirmError = ref<string | null>(null);
 const runLoading = ref(false);
 const terminalPhase = ref('');
 const terminalTask = ref<Api.OnlineUpdate.TaskDetail | null>(null);
+/** 任务已创建且未到终态；到终态后恢复按钮，可再次执行 */
+const running = computed(() => Boolean(taskId.value) && !terminalPhase.value);
 
 const gated = computed(() => {
   if (!props.overview?.layoutOk) return true;
@@ -303,8 +315,8 @@ const terminalView = computed(() => {
     />
 
     <!-- 执行按钮 -->
-    <NButton type="primary" :disabled="gated || Boolean(taskId)" @click="openConfirm">
-      {{ taskId ? $t('page.manage.onlineUpdate.back.running') : $t('page.manage.onlineUpdate.back.run') }}
+    <NButton type="primary" :disabled="gated || running" @click="openConfirm">
+      {{ running ? $t('page.manage.onlineUpdate.back.running') : $t('page.manage.onlineUpdate.back.run') }}
     </NButton>
 
     <!-- 更新进度（执行确认后；更新卡内的内嵌子卡，对应原型 #back-progress 子节，终态提示也在其中） -->

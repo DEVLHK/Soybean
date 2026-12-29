@@ -153,19 +153,33 @@ declare namespace Api {
       canRun: boolean;
     }
 
-    /** 任务步骤（status.json.steps） */
+    /** 任务步骤（status.json.steps）：后端实际字段为 key/name/suggested/state */
     interface TaskStep {
       kind?: 'fixed' | 'suggested' | 'rollback' | string;
       title?: string;
       detail?: string;
       status?: 'wait' | 'process' | 'run' | 'finish' | 'ok' | 'error' | 'fail' | 'skip' | string;
+      key?: string;
+      name?: string;
+      suggested?: boolean;
+      /** pending / running / success / failed */
+      state?: string;
+      startedAt?: string | null;
+      endedAt?: string | null;
     }
 
     /** 任务详情（getTask 返回 status.json 内容，后端可自由扩展） */
     interface TaskDetail {
       taskId?: string;
       taskType?: 'frontend' | 'backend' | 'rollback_frontend' | 'rollback_backend' | string;
+      /** 后端 getTask 原样返回 status.json，阶段字段名为 state */
+      state?: Phase | string;
       phase?: Phase | string;
+      step?: string;
+      errorCode?: string | null;
+      errorMsg?: string | null;
+      emergencyCmds?: string[] | string | null;
+      rolledBack?: boolean;
       steps?: TaskStep[];
       oldSha?: string | null;
       newSha?: string | null;

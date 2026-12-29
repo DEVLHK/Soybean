@@ -122,6 +122,11 @@ export const request = createFlatRequest(
         return;
       }
 
+      // 轮询类请求（如在线升级任务进度）自行处理失败，不弹全局错误提示
+      if (error.config?.headers?.get?.('X-Silent-Error') === '1') {
+        return;
+      }
+
       showErrorMsg(request.state, message);
     }
   }

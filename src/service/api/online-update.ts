@@ -102,20 +102,22 @@ export function fetchOnlineUpdateTaskList(params: Api.OnlineUpdate.TaskListParam
   });
 }
 
-/** 任务详情（status.json 内容，含 steps 与 phase） */
+/** 任务详情（status.json 内容，含 steps 与 state） */
 export function fetchOnlineUpdateTask(taskId: string) {
   return request<Api.OnlineUpdate.TaskDetail>({
     url: '/systemManage/onlineUpdate/getTask',
     method: 'get',
-    params: { taskId }
+    params: { taskId },
+    headers: { 'X-Silent-Error': '1' }
   });
 }
 
 /** 任务日志（窗口式增量拉取） */
 export function fetchOnlineUpdateTaskLog(params: Api.OnlineUpdate.TaskLogParams) {
-  return request<Api.OnlineUpdate.TaskLogContent>({
+  return request<Api.OnlineUpdate.TaskLogContent | unknown[]>({
     url: '/systemManage/onlineUpdate/getTaskLog',
     method: 'get',
-    params
+    params,
+    headers: { 'X-Silent-Error': '1' }
   });
 }

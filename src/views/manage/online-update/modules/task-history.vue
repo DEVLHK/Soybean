@@ -1,5 +1,5 @@
 <script setup lang="tsx">
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { NButton, NTag } from 'naive-ui';
 import type { DataTableColumns } from 'naive-ui';
 import { fetchOnlineUpdateRollback, fetchOnlineUpdateTaskList } from '@/service/api';
@@ -13,6 +13,8 @@ defineOptions({ name: 'TaskHistory' });
 interface Props {
   /** 总览（前端 releases / 互斥占用 / layoutOk 门禁） */
   overview: Api.OnlineUpdate.Overview | null;
+  /** 刷新页面后续看的进行中回滚任务 */
+  resumeTask?: { taskId: string; type: string } | null;
 }
 
 const props = defineProps<Props>();
@@ -160,7 +162,7 @@ const historyColumns: NaiveUI.TableColumn<Api.OnlineUpdate.TaskListRecord>[] = [
 
 const historySearchParams = reactive({ current: 1, pageSize: 10 });
 
-const { columns, data, loading, pagination } = useNaivePaginatedTable({
+const { columns, data, loading, pagination, getData } = useNaivePaginatedTable({
   api: () =>
     fetchOnlineUpdateTaskList({
       current: historySearchParams.current,
@@ -232,6 +234,21 @@ async function handleConfirmRollback(password: string) {
   rollbackSide.value = target.kind;
   rollbackTaskId.value = rollbackData.taskId;
 }
+
+watch(
+  () => props.resumeTask,
+  resume => {
+    if (resume?.taskId && !rollbackTaskId.value) {
+      rollbackSide.value = resume.type === 'rollback_frontend' ? 'frontend' : 'backend';
+      rollbackTaskId.value = resume.taskId;
+      tab.value = rollbackSide.value;
+    }
+  },
+  { immediate: true }
+);
+
+/** 供父组件在任务终态后刷新历史表 */
+defineExpose({ refresh: () => getData() });
 
 function handleRollbackTerminal(phase: string, task: Api.OnlineUpdate.TaskDetail | null) {
   emit('terminal', phase, task);
