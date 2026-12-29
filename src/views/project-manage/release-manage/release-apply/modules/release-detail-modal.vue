@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, h, ref, watch } from 'vue';
+import type { VNode } from 'vue';
 import { useRouter } from 'vue-router';
-import { NButton, NCheckbox, NSelect, NTag, useMessage } from 'naive-ui';
+import { NButton, NCheckbox, NSelect, NTag, NTooltip, useMessage } from 'naive-ui';
 import type { DataTableColumns } from 'naive-ui';
 import {
   fetchDownloadDeliverableFile,
@@ -76,6 +77,51 @@ watch(
 );
 
 /** 交付物执行状态仅在已通过 / 发版中可维护；已发版后只读 */
+const canMaximize = computed(() => hasAuth(RELEASE_PERMS.DETAIL_MAXIMIZE));
+/** 打开详情时默认占满浏览器界面，可点「还原」缩回普通大小 */
+const maximized = ref(true);
+const isMaximized = computed(() => maximized.value && canMaximize.value);
+watch(
+  [visible, () => props.releaseId],
+  () => {
+    if (visible.value) maximized.value = true;
+  },
+  { flush: 'sync' }
+);
+
+const modalStyle = computed(() =>
+  isMaximized.value
+    ? {
+        width: '100vw',
+        maxWidth: '100vw',
+        height: '100vh',
+        maxHeight: '100vh',
+        margin: '0',
+        borderRadius: '0',
+        display: 'flex',
+        flexDirection: 'column' as const
+      }
+    : {
+        width: 'min(1770px, 96vw)',
+        maxWidth: 'calc(100vw - 24px)',
+        maxHeight: '92vh',
+        display: 'flex',
+        flexDirection: 'column' as const
+      }
+);
+
+const deliverableScrollbarProps = { trigger: 'none' as const };
+const deliverableTableTheme = {
+  peers: {
+    Scrollbar: {
+      width: '10px',
+      height: '10px',
+      railInsetHorizontalBottom: 'auto 0 0 0',
+      railInsetVerticalRight: '0 0 0 auto'
+    }
+  }
+};
+
 const trackable = computed(() => ['approved', 'releasing'].includes(detail.value?.status || '') && canExec.value);
 const editable = computed(() => detail.value?.status === 'draft' || detail.value?.status === 'rejected');
 
@@ -317,6 +363,55 @@ function renderDeliverableIdContent(r: Api.ReleaseManage.Deliverable) {
   return h('div', { class: 'whitespace-pre-line break-all text-12px leading-5' }, deliverableIdText(r));
 }
 
+/** 详情页 Mobile App 下载地址：仅 http(s) 显示为可点击短链接，悬停显示完整内容 */
+function renderMobileDownload(platform: 'iOS' | 'Android', url?: string) {
+  const v = (url || '').trim();
+  const label = () => h('span', { class: 'shrink-0 text-#64748b' }, platform === 'iOS' ? 'iOS：' : 'Android：');
+  if (!v) {
+    return h('div', { class: 'flex items-start gap-4px' }, [label(), h('span', { class: 'text-#94a3b8' }, '未填写')]);
+  }
+  let clickable = false;
+  if (/^https?:\/\/\S+$/i.test(v)) {
+    try {
+      const parsed = new URL(v);
+      clickable = parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      clickable = false;
+    }
+  }
+  const chars = Array.from(v);
+  const trigger: VNode = clickable
+    ? h(
+        'a',
+        { href: v, target: '_blank', rel: 'noopener noreferrer', class: 'text-#2563eb underline break-all' },
+        platform === 'iOS' ? 'iOS 下载' : 'Android 下载'
+      )
+    : h('span', { class: 'min-w-0 break-all' }, chars.length > 30 ? [chars.slice(0, 30).join(''), '…'].join('') : v);
+  const tooltip = h(
+    NTooltip,
+    { trigger: 'hover', placement: 'top', style: { maxWidth: 'min(400px, 90vw)' } },
+    {
+      trigger: () => trigger,
+      default: () =>
+        h(
+          'div',
+          {
+            style: {
+              maxWidth: 'min(360px, 80vw)',
+              maxHeight: '300px',
+              overflowY: 'auto',
+              overflowWrap: 'anywhere',
+              wordBreak: 'break-all',
+              whiteSpace: 'pre-wrap'
+            }
+          },
+          v
+        )
+    }
+  );
+  return h('div', { class: 'flex items-start gap-4px' }, clickable ? [tooltip] : [label(), tooltip]);
+}
+
 const columns = computed<DataTableColumns<Api.ReleaseManage.Deliverable>>(() => [
   {
     title: '交付类型',
@@ -351,24 +446,9 @@ const columns = computed<DataTableColumns<Api.ReleaseManage.Deliverable>>(() => 
     minWidth: 200,
     render: r => {
       if (r.deliverableType !== 'mobile') return '—';
-      const link = (url?: string) => {
-        const v = (url || '').trim();
-        if (!v) return h('span', { class: 'text-#94a3b8' }, '未填写');
-        if (!/^https?:\/\/\S+$/i.test(v)) return h('span', { class: 'break-all' }, v);
-        return h(
-          'a',
-          { href: v, target: '_blank', rel: 'noopener noreferrer', class: 'text-#2563eb underline break-all' },
-          v
-        );
-      };
-      const line = (label: string, url?: string) =>
-        h('div', { class: 'flex items-start gap-4px' }, [
-          h('span', { class: 'shrink-0 text-#64748b' }, label),
-          link(url)
-        ]);
       return h('div', { class: 'flex flex-col gap-2px py-2px text-12px leading-5' }, [
-        line('iOS：', r.iosDownloadUrl),
-        line('Android：', r.androidDownloadUrl)
+        renderMobileDownload('iOS', r.iosDownloadUrl),
+        renderMobileDownload('Android', r.androidDownloadUrl)
       ]);
     }
   },
@@ -416,6 +496,15 @@ const columns = computed<DataTableColumns<Api.ReleaseManage.Deliverable>>(() => 
   },
   { title: '计划时间', key: 'plannedTime', width: 120, render: r => r.plannedTime || '—' }
 ]);
+
+/** 横向滚动宽度与所有列宽之和保持一致，否则 Naive UI 无法识别实际溢出 */
+const deliverableScrollX = computed(() =>
+  columns.value.reduce((sum, col) => {
+    if ('children' in col && col.children) return sum;
+    const c = col as { width?: number | string; minWidth?: number | string };
+    return sum + Number(c.width ?? c.minWidth ?? 0);
+  }, 0)
+);
 
 const baseInfo = computed(() => {
   const d = detail.value;
@@ -465,9 +554,32 @@ const detailBugIds = computed(() => detail.value?.aggregatedBugIds ?? aggregateD
   <NModal
     v-model:show="visible"
     preset="card"
-    style="width: min(1180px, 96vw); max-height: 92vh; display: flex; flex-direction: column"
-    content-style="flex: 1; min-height: 0; overflow-y: auto;"
+    class="release-detail-modal"
+    :class="{ 'release-detail-modal--maximized': isMaximized }"
+    :style="modalStyle"
+    :content-style="{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden' }"
   >
+    <template #header-extra>
+      <NTooltip v-if="canMaximize" trigger="hover" placement="bottom">
+        <template #trigger>
+          <NButton
+            quaternary
+            circle
+            size="small"
+            class="release-detail-maximize"
+            :aria-label="isMaximized ? '还原' : '放大'"
+            :aria-pressed="isMaximized"
+            @click="maximized = !maximized"
+          >
+            <template #icon>
+              <icon-gridicons-fullscreen-exit v-if="isMaximized" />
+              <icon-gridicons-fullscreen v-else />
+            </template>
+          </NButton>
+        </template>
+        {{ isMaximized ? '还原' : '放大' }}
+      </NTooltip>
+    </template>
     <template #header>
       <div v-if="detail" class="flex-y-center flex-wrap gap-8px">
         <span>{{ detail.reqNo }}</span>
@@ -545,7 +657,7 @@ const detailBugIds = computed(() => detail.value?.aggregatedBugIds ?? aggregateD
             </NCard>
           </div>
 
-          <NCard size="small" class="mt-12px">
+          <NCard size="small" class="mt-12px release-detail-deliverables-card">
             <div class="mb-8px flex-y-center flex-wrap gap-10px">
               <span class="text-14px font-600">交付物明细（Deliverable Items）</span>
               <div class="flex-1" />
@@ -567,11 +679,16 @@ const detailBugIds = computed(() => detail.value?.aggregatedBugIds ?? aggregateD
               }}
             </div>
             <NDataTable
+              class="release-detail-deliverables"
               :columns="columns"
               :data="detail.deliverables"
               :row-key="rowKey"
               size="small"
-              :scroll-x="1090"
+              :scroll-x="deliverableScrollX"
+              :style="{ '--release-detail-scroll-x': deliverableScrollX + 'px' }"
+              :max-height="isMaximized ? 'calc(100vh - 180px)' : '55vh'"
+              :scrollbar-props="deliverableScrollbarProps"
+              :theme-overrides="deliverableTableTheme"
             />
           </NCard>
         </NTabPane>
@@ -630,5 +747,127 @@ const detailBugIds = computed(() => detail.value?.aggregatedBugIds ?? aggregateD
 .v {
   white-space: pre-wrap;
   word-break: break-word;
+}
+</style>
+
+<style>
+/* 仅作用于发版详情窗口（弹窗会传送到 body） */
+.release-detail-modal.release-detail-modal--maximized.n-card {
+  border-radius: 0 !important;
+}
+
+.release-detail-modal > .n-card-header {
+  flex-shrink: 0;
+}
+
+.release-detail-modal > .n-card-header > .n-card-header__extra {
+  margin-right: 8px;
+}
+
+.release-detail-modal > .n-card-content {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+
+.release-detail-modal > .n-card-content::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.release-detail-modal > .n-card-content::-webkit-scrollbar-track {
+  background: rgba(127, 127, 127, 0.12);
+}
+
+.release-detail-modal > .n-card-content::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.75);
+  border-radius: 5px;
+}
+
+.release-detail-modal > .n-card-content::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.95);
+}
+
+.release-detail-modal--maximized > .n-card-content {
+  display: flex;
+  flex-direction: column;
+}
+
+.release-detail-modal--maximized > .n-card-content > .n-spin-container,
+.release-detail-modal--maximized > .n-card-content > .n-spin-container > .n-spin-content,
+.release-detail-modal--maximized > .n-card-content > .n-spin-container > .n-spin-content > .n-tabs {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.release-detail-modal--maximized > .n-card-content .n-tabs > .n-tabs-pane-wrapper,
+.release-detail-modal--maximized
+  > .n-card-content
+  .n-tabs
+  > .n-tabs-pane-wrapper
+  > .n-tab-pane:not([style*='display: none']) {
+  flex: 1 0 auto;
+  width: 100%;
+}
+
+.release-detail-modal .release-detail-deliverables {
+  width: 100%;
+}
+
+.release-detail-modal .release-detail-deliverables .n-data-table-base-table-body {
+  --n-scrollbar-width: 10px !important;
+  --n-scrollbar-height: 10px !important;
+  --n-scrollbar-color: rgba(100, 116, 139, 0.75) !important;
+  --n-scrollbar-color-hover: rgba(100, 116, 139, 0.95) !important;
+  --n-scrollbar-rail-color: rgba(127, 127, 127, 0.12) !important;
+}
+
+.release-detail-modal .release-detail-deliverables .n-scrollbar-rail {
+  z-index: 5 !important;
+}
+
+.release-detail-modal .release-detail-deliverables .n-scrollbar-rail--disabled {
+  visibility: hidden;
+}
+
+.release-detail-modal
+  .release-detail-deliverables
+  .n-data-table-base-table-body:has(> .n-scrollbar-rail--horizontal:not(.n-scrollbar-rail--disabled))
+  > .n-scrollbar-container
+  > .n-scrollbar-content {
+  padding-bottom: 12px;
+}
+
+.release-detail-modal
+  .release-detail-deliverables
+  .n-data-table-base-table-body:has(> .n-scrollbar-rail--vertical:not(.n-scrollbar-rail--disabled))
+  > .n-scrollbar-container
+  > .n-scrollbar-content {
+  padding-right: 12px;
+  min-width: calc(var(--release-detail-scroll-x) + 12px) !important;
+}
+
+.release-detail-modal
+  .release-detail-deliverables:has(
+    .n-data-table-base-table-body > .n-scrollbar-rail--vertical:not(.n-scrollbar-rail--disabled)
+  )
+  .n-data-table-base-table-header {
+  box-sizing: border-box;
+  padding-right: 12px;
+}
+
+.release-detail-modal
+  .release-detail-deliverables
+  .n-data-table-base-table-body:has(> .n-scrollbar-rail--vertical:not(.n-scrollbar-rail--disabled))
+  > .n-scrollbar-rail--horizontal {
+  right: 12px;
+}
+
+.release-detail-modal
+  .release-detail-deliverables
+  .n-data-table-base-table-body:has(> .n-scrollbar-rail--horizontal:not(.n-scrollbar-rail--disabled))
+  > .n-scrollbar-rail--vertical {
+  bottom: 12px;
 }
 </style>

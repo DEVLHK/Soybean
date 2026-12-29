@@ -14,6 +14,7 @@ import {
 import { useProjectContextStore } from '@/store/modules/project-context';
 import { useAuth } from '@/hooks/business/auth';
 import { RELEASE_PERMS, STATUS_TAG, useReleaseDict } from './shared/constants';
+import { lastReleaseRejection } from './shared/rejection';
 import ReleaseDeliverablesModal from './modules/release-deliverables-modal.vue';
 import ReleaseDetailModal from './modules/release-detail-modal.vue';
 import ReleaseFormModal from './modules/release-form-modal.vue';
@@ -256,7 +257,7 @@ async function submitReason() {
         ? await fetchRejectRelease({ id: target.id, reason })
         : await fetchCancelRelease({ id: target.id, reason });
     if (error) return;
-    message.success(reasonAction.value === 'reject' ? '发版单已驳回' : '发版单已取消');
+    message.success(reasonAction.value === 'reject' ? '已驳回，发版单已退回未提交' : '发版单已取消');
     reasonVisible.value = false;
     loadList();
   } finally {
@@ -345,7 +346,7 @@ function confirmBtn(text: string, tip: string, onOk: () => void, type: BtnType =
 }
 
 const columns = computed<DataTableColumns<Row>>(() => [
-  { title: '发版单号', key: 'reqNo', width: 160, fixed: 'left', render: r => linkBtn(r.reqNo, () => openDetail(r.id)) },
+  { title: '发版单号', key: 'reqNo', width: 260, fixed: 'left', render: r => linkBtn(r.reqNo, () => openDetail(r.id)) },
   { title: '项目', key: 'projectId', width: 110, ellipsis: { tooltip: true } },
   {
     title: '计划日期 / 窗口',
@@ -364,7 +365,34 @@ const columns = computed<DataTableColumns<Row>>(() => [
   { title: 'SOP 章节', key: 'sopChapters', width: 150, ellipsis: { tooltip: true } },
   { title: '关联需求 / 缺陷', key: 'refIds', width: 140, ellipsis: { tooltip: true }, render: r => r.refIds || '—' },
   { title: '申请人', key: 'applicantName', width: 100, ellipsis: { tooltip: true } },
-  { title: '当前节点', key: 'currentNodeName', width: 170, ellipsis: { tooltip: true }, render: nodeText },
+  {
+    title: '当前节点',
+    key: 'currentNodeName',
+    width: 170,
+    ellipsis: { tooltip: true },
+    render: r => {
+      const text = nodeText(r);
+      if (r.status !== 'draft') return text;
+      let tip = '';
+      if (r.currentNodeName) {
+        // 草稿仍记录了节点名称时，该节点是最近一轮审批的驳回节点
+        tip = ['上次审批驳回于 ', r.currentNodeName].join('');
+      } else {
+        const last = lastReleaseRejection(r.remarks);
+        if (last) tip = ['最近一次发版驳回：', last.by, ' ', last.time, '，', last.reason].join('');
+      }
+      if (!tip) return text;
+      return h(
+        NTooltip,
+        { trigger: 'hover' },
+        {
+          trigger: () => h('span', { class: 'cursor-default' }, text),
+          default: () =>
+            h('div', { style: { maxWidth: 'min(360px, 80vw)', overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' } }, tip)
+        }
+      );
+    }
+  },
   {
     title: '状态',
     key: 'status',
@@ -518,7 +546,7 @@ onMounted(() => {
         :loading="loading"
         :pagination="pagination"
         :row-key="(r: Row) => r.id"
-        :scroll-x="1820"
+        :scroll-x="1920"
         size="small"
       />
     </NCard>
@@ -532,7 +560,7 @@ onMounted(() => {
     >
       <div v-if="reasonTarget" class="mb-8px text-13px text-#64748b">
         发版单号：{{ reasonTarget.reqNo }}
-        <template v-if="reasonAction === 'reject'">，驳回后可修改并重新提交审批。</template>
+        <template v-if="reasonAction === 'reject'">，驳回后发版单状态变为未提交，可修改并重新提交审批。</template>
         <template v-else>，取消后状态变为已取消。</template>
       </div>
       <NInput

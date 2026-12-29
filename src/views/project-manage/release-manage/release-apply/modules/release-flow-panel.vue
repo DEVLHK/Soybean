@@ -6,6 +6,7 @@ import { fetchApproveRelease } from '@/service/api/release-manage';
 import { useAuth } from '@/hooks/business/auth';
 import { RELEASE_PERMS } from '../shared/constants';
 import type { ReleaseDict } from '../shared/constants';
+import { lastReleaseRejection } from '../shared/rejection';
 
 defineOptions({ name: 'ReleaseFlowPanel' });
 
@@ -31,6 +32,40 @@ const rounds = computed(() =>
     nodes: props.detail.nodes.filter(n => n.instanceId === inst.id)
   }))
 );
+const lastRejection = computed(() => {
+  const d = props.detail;
+  if (d.status !== 'draft' && d.status !== 'rejected') return null;
+  const latest = d.workflowInstances[0] || d.workflowInstance;
+  if (latest?.status === 'rejected') {
+    const node = d.nodes.find(n => n.instanceId === latest.id && n.status === 'rejected');
+    const action = node?.actions
+      .slice()
+      .reverse()
+      .find(a => a.action === 'reject');
+    return {
+      kind: 'approval' as const,
+      by: node?.actedByName || action?.userName || '—',
+      node: node
+        ? ['第 ', latest.roundNo, ' 轮 · ', node.nodeName].join('')
+        : ['第 ', latest.roundNo, ' 轮审批'].join(''),
+      time: node?.actedAt || action?.time || latest.finishedAt || '—',
+      reason: node?.comment || action?.comment || '—'
+    };
+  }
+  if (latest?.status === 'approved' || d.status === 'rejected') {
+    return (
+      lastReleaseRejection(d.remarks) || {
+        kind: 'release' as const,
+        by: '—',
+        node: latest?.status === 'approved' ? '发版阶段' : '—',
+        time: '—',
+        reason: '备注中未找到驳回原因，请查看发版单备注及审批历史。'
+      }
+    );
+  }
+  return null;
+});
+
 const currentNode = computed(() =>
   props.detail.nodes.find(n => n.instanceId === props.detail.workflowInstanceId && n.status === 'pending')
 );
@@ -57,8 +92,9 @@ async function act(action: 'approve' | 'reject') {
   const { data, error } = await fetchApproveRelease({ id: props.detail.id, action, comment: text });
   acting.value = false;
   if (error || !data) return;
-  if (data.status === 'approved') message.success('审核全部通过，甲方邮件模板已生成');
-  else if (data.status === 'rejected') message.success('已驳回');
+  if (action === 'reject') {
+    message.success(data.status === 'draft' ? '已驳回，发版单已退回未提交' : '已驳回');
+  } else if (data.status === 'approved') message.success('审核全部通过，甲方邮件模板已生成');
   else message.success('已通过');
   comment.value = '';
   emit('changed');
@@ -69,9 +105,31 @@ async function act(action: 'approve' | 'reject') {
   <div class="flex gap-12px max-lg:flex-col">
     <div class="min-w-0 flex-col flex-1 gap-12px">
       <NCard
+        v-if="lastRejection"
+        size="small"
+        class="release-last-rejection"
+        :title="lastRejection.kind === 'approval' ? '最近一次审批驳回' : '最近一次发版驳回'"
+      >
+        <div class="rejection-info">
+          <span class="text-#64748b">驳回人</span>
+          <span>{{ lastRejection.by || '—' }}</span>
+          <span class="text-#64748b">驳回节点</span>
+          <span>{{ lastRejection.node }}</span>
+          <span class="text-#64748b">驳回时间</span>
+          <span>{{ lastRejection.time || '—' }}</span>
+          <span class="text-#64748b">驳回原因</span>
+          <span class="rejection-reason">{{ lastRejection.reason || '—' }}</span>
+        </div>
+        <NAlert type="warning" :show-icon="false" class="mt-10px">
+          {{
+            detail.status === 'draft' ? '发版单已退回未提交，' : ''
+          }}可编辑后重新提交，流程从第一个审核节点重新开始，历史审批记录保留。
+        </NAlert>
+      </NCard>
+      <NCard
         v-if="detail.status === 'draft' || detail.status === 'rejected'"
         size="small"
-        :title="detail.status === 'draft' ? '预生成审批节点' : '重新提交后的审批节点'"
+        :title="lastRejection || detail.status === 'rejected' ? '重新提交后的审批节点' : '预生成审批节点'"
       >
         <template v-if="detail.matchedTemplate">
           <div class="mb-10px text-12px text-#94a3b8">
@@ -167,7 +225,12 @@ async function act(action: 'approve' | 'reject') {
           <NAlert v-else type="info" :show-icon="false">当前账号不是本节点审批人，或没有审批按钮权限。</NAlert>
         </template>
         <div v-else class="text-13px text-#64748b">
-          <template v-if="detail.status === 'draft'">草稿状态，提交后进入审核。</template>
+          <template v-if="lastRejection">
+            {{
+              detail.status === 'draft' ? '已驳回，发版单已退回未提交。' : '已驳回。'
+            }}可编辑后重新提交，流程从第一个审核节点重新开始，历史审批记录保留。
+          </template>
+          <template v-else-if="detail.status === 'draft'">草稿状态，提交后进入审核。</template>
           <template v-else-if="detail.status === 'rejected'">
             已驳回，修改后可重新提交，流程从第一个审核节点重新开始，历史审批记录保留。
           </template>
@@ -194,6 +257,16 @@ async function act(action: 'approve' | 'reject') {
 </template>
 
 <style scoped>
+.rejection-info {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 6px 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.rejection-reason {
+  white-space: pre-wrap;
+}
 .comment {
   margin-top: 6px;
   padding: 6px 10px;

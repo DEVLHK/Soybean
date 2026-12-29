@@ -339,6 +339,7 @@ async function save(submit: boolean) {
   });
   saving.value = false;
   if (error || !data) return;
+  reqNo.value = data.reqNo;
   if (props.mode === 'create')
     message.success(`已创建发版申请草稿 ${data.reqNo}，可在操作列点击「编辑交付物」添加交付物`);
   else message.success(submit ? `发版申请 ${data.reqNo} 已提交审批` : `${data.reqNo} 已保存`);

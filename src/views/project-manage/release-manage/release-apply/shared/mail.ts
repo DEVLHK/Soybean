@@ -87,7 +87,7 @@ interface ChecklistItem {
   title: string;
   /** 「交付物与版本」明细行 */
   details: LabeledLine[];
-  plannedTime: string;
+  submitter: string;
   sopChapter: string;
   changeLines: string[];
   reqIds: string[];
@@ -246,7 +246,7 @@ function buildChecklistItem(
     typeLabel: typeName(type),
     title,
     details,
-    plannedTime: (d.plannedTime || '').trim(),
+    submitter: (d.submitterName || '').trim(),
     sopChapter: (d.sopChapter || '').trim(),
     changeLines: splitLines(d.changeDesc),
     reqIds: cleanIds(d.relatedReqIds),
@@ -419,8 +419,8 @@ export function buildReleaseMail(req: Api.ReleaseManage.ReleaseDetail, dict: Rel
   // ---------- 纯文本：每条交付物一个分段块，条目之间空一行 ----------
   items.forEach((it, idx) => {
     if (idx > 0) push('', true);
-    const plannedTail = it.plannedTime ? ` | ${en ? 'Planned' : '计划'}${sep}${it.plannedTime}` : '';
-    push(`   ${it.index}. [${it.typeLabel}]${it.title ? ` ${it.title}` : ''}${plannedTail}`, true);
+    const submitterTail = it.submitter ? ` | ${en ? 'Submitter' : '提交人'}${sep}${it.submitter}` : '';
+    push(`   ${it.index}. [${it.typeLabel}]${it.title ? ` ${it.title}` : ''}${submitterTail}`, true);
     const sub: LabeledLine[] = [...it.details];
     if (it.sopChapter) sub.push({ label: L.sop, value: it.sopChapter });
     if (it.changeLines.length) {
@@ -584,9 +584,9 @@ function displayWidth(s: string): number {
 
 function buildChecklistHtml(items: ChecklistItem[], en: boolean): string {
   const H = en
-    ? ['#', 'Type', 'Deliverable &amp; Version', 'Planned Time', 'Change Summary', 'Refs (Req / Bug)', 'Attachments']
-    : ['#', '类型', '交付物与版本', '计划时间', '变更说明', '关联编号（需求 / 缺陷）', '附件'];
-  const W = ['4%', '11%', '24%', '15%', '15%', '13%', '18%'];
+    ? ['#', 'Type', 'Deliverable &amp; Version', 'Change Summary', 'Refs (Req / Bug)', 'Attachments', 'Submitter']
+    : ['#', '类型', '交付物与版本', '变更说明', '关联编号（需求 / 缺陷）', '附件', '提交人'];
+  const W = ['4%', '11%', '25%', '18%', '14%', '18%', '10%'];
   const font = 'font-family:Arial,Helvetica,sans-serif;';
   const thStyle = (i: number) =>
     `${font}width:${W[i]};padding:6px 8px;background:#f1f5f9;color:#1e293b;font-size:12px;font-weight:600;text-align:${i === 0 ? 'center' : 'left'};vertical-align:top;border:1px solid #cbd5e1;`;
@@ -610,12 +610,8 @@ function buildChecklistHtml(items: ChecklistItem[], en: boolean): string {
       })
       .join('<br/>');
   };
-  const plannedHtml = (it: ChecklistItem) => {
-    const parts: string[] = [];
-    if (it.plannedTime) parts.push(escapeHtml(it.plannedTime));
-    if (it.sopChapter) parts.push(muted(`SOP ${it.sopChapter}`));
-    return parts.length ? parts.join('<br/>') : dash;
-  };
+  const typeHtml = (it: ChecklistItem) =>
+    it.sopChapter ? `${escapeHtml(it.typeLabel)}<br/>${muted(`SOP ${it.sopChapter}`)}` : escapeHtml(it.typeLabel);
   const refsHtml = (it: ChecklistItem) => {
     const parts: string[] = [];
     if (it.reqIds.length) parts.push(`${muted(en ? 'Req: ' : '需求：')}${escapeHtml(it.reqIds.join(', '))}`);
@@ -630,12 +626,12 @@ function buildChecklistHtml(items: ChecklistItem[], en: boolean): string {
     return [
       '<tr>',
       `<td style="${td(`${bg}text-align:center;`)}">${it.index}</td>`,
-      `<td style="${td(bg)}">${escapeHtml(it.typeLabel)}</td>`,
+      `<td style="${td(bg)}">${typeHtml(it)}</td>`,
       `<td style="${td(bg)}">${detailHtml(it)}</td>`,
-      `<td style="${td(bg)}">${plannedHtml(it)}</td>`,
       `<td style="${td(bg)}">${it.changeLines.length ? it.changeLines.map(escapeHtml).join('<br/>') : dash}</td>`,
       `<td style="${td(bg)}">${refsHtml(it)}</td>`,
       `<td style="${td(bg)}">${filesHtml(it)}</td>`,
+      `<td style="${td(bg)}">${it.submitter ? escapeHtml(it.submitter) : dash}</td>`,
       '</tr>'
     ].join('');
   });

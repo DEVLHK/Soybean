@@ -123,7 +123,7 @@ export function fetchStartRelease(id: number) {
   });
 }
 
-/** 发版驳回：已通过 / 发版中 -> 已驳回（驳回原因必填，追加记录到备注） */
+/** 发版驳回：已通过 / 发版中 -> 未提交（驳回原因必填，追加记录到备注） */
 export function fetchRejectRelease(data: { id: number; reason: string }) {
   return request<{ id: number; status: Api.ReleaseManage.ReleaseStatus }>({
     url: `${APPLY}/rejectRelease`,
