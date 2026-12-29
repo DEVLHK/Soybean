@@ -53,6 +53,7 @@ const canDownloadPkg = computed(() => hasAuth(RELEASE_PERMS.DOWNLOAD_PKG));
 const canStartRelease = computed(() => hasAuth(RELEASE_PERMS.START_RELEASE));
 const canRejectRelease = computed(() => hasAuth(RELEASE_PERMS.REJECT_RELEASE));
 const canCancel = computed(() => hasAuth(RELEASE_PERMS.CANCEL));
+const canMailTemplate = computed(() => hasAuth(RELEASE_PERMS.MAIL_TEMPLATE));
 
 const filters = reactive({
   status: null as string | null,
@@ -395,7 +396,7 @@ const columns = computed<DataTableColumns<Row>>(() => [
       if (r.status === 'approved' && canDownloadPkg.value) {
         btns.push(loadingLinkBtn('下载发版资源包', pkgDownloadingId.value === r.id, () => downloadPackage(r)));
       }
-      if (['approved', 'releasing', 'released'].includes(r.status)) {
+      if (['approved', 'releasing', 'released'].includes(r.status) && canMailTemplate.value) {
         btns.push(linkBtn('邮件模板', () => openDetail(r.id, 'mail')));
       }
       if (r.status === 'approved' && canStartRelease.value) {

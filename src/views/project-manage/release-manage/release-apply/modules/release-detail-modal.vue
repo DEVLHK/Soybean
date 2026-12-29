@@ -11,6 +11,7 @@ import {
 import { useAuth } from '@/hooks/business/auth';
 import { RELEASE_PERMS, RELEASE_ROUTES, STATUS_TAG } from '../shared/constants';
 import type { ReleaseDict } from '../shared/constants';
+import { dbIdDisplay, dbInfoLines, nacosGroupDisplay } from '../shared/db-info';
 import PackageShareLinkModal from './package-share-link-modal.vue';
 import ReleaseFlowPanel from './release-flow-panel.vue';
 import ReleaseMailPanel from './release-mail-panel.vue';
@@ -36,6 +37,7 @@ const canSubmit = computed(() => hasAuth(RELEASE_PERMS.SUBMIT));
 const canExec = computed(() => hasAuth(RELEASE_PERMS.EXEC));
 const canMarkReleased = computed(() => hasAuth(RELEASE_PERMS.MARK_RELEASED));
 const canPkgShareLink = computed(() => hasAuth(RELEASE_PERMS.PKG_SHARE_LINK));
+const canMailTemplate = computed(() => hasAuth(RELEASE_PERMS.MAIL_TEMPLATE));
 
 const detail = ref<Api.ReleaseManage.ReleaseDetail | null>(null);
 const loading = ref(false);
@@ -62,11 +64,12 @@ watch(
 /** 已通过 / 发版中 / 已发版：开放甲方邮件模板 tab 与交付物执行跟踪 */
 const unlocked = computed(() => ['approved', 'releasing', 'released'].includes(detail.value?.status || ''));
 
-/** 甲方邮件模板 tab 仅在已通过 / 已发版时展示；其他状态若停在 mail tab 则回退到申请信息 */
+/** 甲方邮件模板 tab 仅在已通过 / 发版中 / 已发版且有「邮件模板」按钮权限时展示；否则若停在 mail tab 则回退到申请信息 */
+const mailTabVisible = computed(() => unlocked.value && canMailTemplate.value);
 watch(
-  () => [visible.value, detail.value?.status, tab.value] as const,
+  () => [visible.value, detail.value?.status, tab.value, canMailTemplate.value] as const,
   ([show]) => {
-    if (show && detail.value && tab.value === 'mail' && !unlocked.value) {
+    if (show && detail.value && tab.value === 'mail' && !mailTabVisible.value) {
       tab.value = 'info';
     }
   }
@@ -90,7 +93,7 @@ const pkgLinkMissing = computed(() => !(detail.value?.packageShareLink || '').tr
 const mailReady = computed(() => !pkgLinkMissing.value || !canPkgShareLink.value);
 
 function maybePromptPackageLink() {
-  if (!visible.value || !detail.value || tab.value !== 'mail' || !unlocked.value) return;
+  if (!visible.value || !detail.value || tab.value !== 'mail' || !mailTabVisible.value) return;
   if (pkgLinkMissing.value && canPkgShareLink.value && !pkgModalVisible.value) {
     pkgModalMode.value = 'first';
     pkgModalVisible.value = true;
@@ -171,7 +174,7 @@ function openWorkflow() {
 
 const ROLE_LABEL: Record<string, string> = {
   backup: '备份',
-  update: '更新',
+  update: '发版脚本',
   main: '交付',
   rollback: '回滚'
 };
@@ -245,12 +248,73 @@ function splitMobileId(id: string): [string, string, string] {
 }
 
 /** 交付物标识展示：Mobile App 统一按 App Name / Version Name / Version Number 三行展示 */
+/** KMS Secret：Namespace、Secret 路径、文件名、GitLab 完整路径（后端按当前目标环境生成） */
+function kmsIdText(r: Api.ReleaseManage.Deliverable): string {
+  const info = r.kmsInfo;
+  const ns = info?.namespace || r.k8sNamespace || '-';
+  if (!info || (!info.configured && !info.secretPath)) return `Namespace: ${ns}\nKMS: 尚未配置`;
+  return [
+    `Namespace: ${ns}`,
+    `KMS Cluster: ${info.cluster || '-'}`,
+    `Secret Path: ${info.secretPath || '-'}`,
+    `File Name: ${info.fileName || '-'}`,
+    `GitLab 完整路径: ${info.gitlabPath || '-'}`
+  ].join('\n');
+}
+
 function deliverableIdText(r: Api.ReleaseManage.Deliverable): string {
+  if (r.deliverableType === 'kms') return kmsIdText(r);
+  if (r.deliverableType === 'db') return dbIdDisplay(r.deliverableId) || '—';
   if (r.deliverableType === 'mobile' && (r.deliverableId || '').trim()) {
     const [app, vn, num] = splitMobileId(r.deliverableId);
     return `App Name: ${app || '—'}\nVersion Name: ${vn || '—'}\nVersion Number: ${num || '—'}`;
   }
   return r.deliverableId || '—';
+}
+
+function renderDeliverableIdContent(r: Api.ReleaseManage.Deliverable) {
+  if (r.deliverableType === 'k8s') {
+    return h('div', { class: 'flex flex-col gap-4px py-2px' }, [
+      h(
+        'div',
+        { class: 'whitespace-pre-line break-all text-12px leading-5' },
+        `GitLab仓库发布地址: ${(r.deliverableId || '').trim() || '-'}`
+      ),
+      ...(r.files || []).map(f =>
+        h('div', { class: 'flex items-center gap-6px flex-wrap' }, [
+          h(NTag, { size: 'tiny', bordered: false, type: 'info' }, { default: () => 'K8S 文件' }),
+          h(
+            NButton,
+            { text: true, size: 'tiny', type: 'primary', onClick: () => downloadFile(f) },
+            { default: () => f.originalName }
+          ),
+          f.fileSize ? h('span', { class: 'text-11px text-#94a3b8' }, fmtSize(f.fileSize)) : null
+        ])
+      )
+    ]);
+  }
+  if (r.files && r.files.length > 0) {
+    return h(
+      'div',
+      { class: 'flex flex-col gap-4px py-2px' },
+      r.files.map(f =>
+        h('div', { class: 'flex items-center gap-6px flex-wrap' }, [
+          h(
+            NTag,
+            { size: 'tiny', bordered: false, type: f.fileRole === 'rollback' ? 'warning' : 'info' },
+            { default: () => ROLE_LABEL[f.fileRole] || f.fileRole }
+          ),
+          h(
+            NButton,
+            { text: true, size: 'tiny', type: 'primary', onClick: () => downloadFile(f) },
+            { default: () => f.originalName }
+          ),
+          f.fileSize ? h('span', { class: 'text-11px text-#94a3b8' }, fmtSize(f.fileSize)) : null
+        ])
+      )
+    );
+  }
+  return h('div', { class: 'whitespace-pre-line break-all text-12px leading-5' }, deliverableIdText(r));
 }
 
 const columns = computed<DataTableColumns<Api.ReleaseManage.Deliverable>>(() => [
@@ -265,28 +329,20 @@ const columns = computed<DataTableColumns<Api.ReleaseManage.Deliverable>>(() => 
     key: 'deliverableId',
     minWidth: 220,
     render: r => {
-      if (r.files && r.files.length > 0) {
-        return h(
+      const content = renderDeliverableIdContent(r);
+      if (r.deliverableType !== 'db' && r.deliverableType !== 'nacos') return content;
+      const lines =
+        r.deliverableType === 'db'
+          ? dbInfoLines(r.dbInfo)
+          : [{ label: 'Group', value: nacosGroupDisplay(r.nacosGroup) }];
+      return h('div', { class: 'flex flex-col gap-4px' }, [
+        content,
+        h(
           'div',
-          { class: 'flex flex-col gap-4px py-2px' },
-          r.files.map(f =>
-            h('div', { class: 'flex items-center gap-6px flex-wrap' }, [
-              h(
-                NTag,
-                { size: 'tiny', bordered: false, type: f.fileRole === 'rollback' ? 'warning' : 'info' },
-                { default: () => ROLE_LABEL[f.fileRole] || f.fileRole }
-              ),
-              h(
-                NButton,
-                { text: true, size: 'tiny', type: 'primary', onClick: () => downloadFile(f) },
-                { default: () => f.originalName }
-              ),
-              f.fileSize ? h('span', { class: 'text-11px text-#94a3b8' }, fmtSize(f.fileSize)) : null
-            ])
-          )
-        );
-      }
-      return h('div', { class: 'whitespace-pre-line break-all text-12px leading-5' }, deliverableIdText(r));
+          { class: 'whitespace-pre-line break-all text-12px leading-5' },
+          lines.map(x => `${x.label}: ${x.value}`).join('\n')
+        )
+      ]);
     }
   },
   {
@@ -530,7 +586,7 @@ const detailBugIds = computed(() => detail.value?.aggregatedBugIds ?? aggregateD
           />
         </NTabPane>
 
-        <NTabPane v-if="unlocked" name="mail" tab="甲方邮件模板">
+        <NTabPane v-if="mailTabVisible" name="mail" tab="甲方邮件模板">
           <ReleaseMailPanel
             v-if="unlocked && mailReady"
             :detail="detail"

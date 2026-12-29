@@ -1,15 +1,39 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { useMessage } from 'naive-ui';
 import { fetchAddCommonCode, fetchGetCommonCodeOptions } from '@/service/api/common-code';
 import type { CommonCodeItem } from '@/service/api/common-code';
 import {
-  fetchDeleteDeliverableFile,
   fetchGetReleaseDetail,
   fetchSaveReleaseDeliverables,
-  fetchUploadDeliverableFile
+  fetchUploadDeliverableFile,
+  fetchAddKmsNamespace,
+  fetchGetKmsConfig,
+  fetchGetKmsNamespaces,
+  fetchDeleteDeliverableFile,
+  fetchAddDbOption,
+  fetchGetDbOptions
 } from '@/service/api/release-manage';
+import { useAuth } from '@/hooks/business/auth';
+import { RELEASE_PERMS } from '../shared/constants';
 import type { ReleaseDict } from '../shared/constants';
+import {
+  DB_OPTION_TYPES,
+  OPTION_FIELDS,
+  copyDbInfo,
+  dbFormatError,
+  dbMissing,
+  dbOptionFormError,
+  dbSelectionError,
+  emptyDbInfo,
+  emptyDbOptions,
+  nacosGroupSelectionError,
+  normalizeDbOption
+} from '../shared/db-info';
+import type { DbFieldKey, OptionFieldKey } from '../shared/db-info';
+import { k8sReleaseUrlError } from '../shared/k8s-info';
+import { KMS_TYPE, applyKmsChange, emptyKmsForm, kmsFormatError, kmsMissing, resetKms } from '../shared/kms';
+import type { KmsForm, KmsState } from '../shared/kms';
 import DeliverableCard from './deliverable-card.vue';
 
 defineOptions({ name: 'ReleaseDeliverablesModal' });
@@ -18,9 +42,13 @@ const props = defineProps<{ releaseId: number | null; dict: ReleaseDict }>();
 const emit = defineEmits<{ (e: 'saved', id: number): void }>();
 const visible = defineModel<boolean>('visible', { default: false });
 
-type FileSlotDef = { role: Api.ReleaseManage.DeliverableFileRole; label: string; prefix: string };
+type FileSlotDef = { role: Api.ReleaseManage.DeliverableFileRole; label: string; prefix: string; optional?: boolean };
 type FileMap = Partial<Record<Api.ReleaseManage.DeliverableFileRole, Api.ReleaseManage.DeliverableFileRef>>;
 type Row = Api.ReleaseManage.DeliverableInput & {
+  copied?: boolean;
+  /** 已保存的数据库信息，用于保留不在下拉选项中的旧值 */
+  originalDbInfo?: Api.ReleaseManage.DbInfo | null;
+  originalNacosGroup?: string;
   key: number;
   id: number | null;
   mine: boolean;
@@ -34,12 +62,15 @@ type Row = Api.ReleaseManage.DeliverableInput & {
   versionNumber: string;
   fileMap: FileMap;
   uploadingRole: string;
+  k8sNamespace: string;
+  kms: KmsForm;
+  kmsEdit: boolean;
 };
 
 const FILE_SLOTS: Record<string, FileSlotDef[]> = {
   db: [
-    { role: 'backup', label: '备份脚本 Backup', prefix: 'Backup' },
-    { role: 'update', label: '更新脚本 Update', prefix: 'Update' },
+    { role: 'backup', label: '备份脚本 Backup', prefix: 'Backup', optional: true },
+    { role: 'update', label: '发版脚本 Release', prefix: 'Release' },
     { role: 'rollback', label: '回滚脚本 Rollback', prefix: 'Rollback' }
   ],
   nacos: [
@@ -49,7 +80,8 @@ const FILE_SLOTS: Record<string, FileSlotDef[]> = {
   report: [
     { role: 'main', label: '报表模板文件 Template', prefix: 'Template' },
     { role: 'rollback', label: '回滚文件 Rollback', prefix: 'Rollback' }
-  ]
+  ],
+  k8s: [{ role: 'main', label: 'K8S 文件', prefix: 'K8S File' }]
 };
 
 function fileSlotsOf(type: string): FileSlotDef[] {
@@ -219,6 +251,111 @@ const appForm = ref({
 const currentUser = computed(() => props.dict.base.value?.currentUser || null);
 const currentUserId = computed(() => (currentUser.value ? String(currentUser.value.id) : ''));
 const projectId = computed(() => detail.value?.projectId || '');
+
+const { hasAuth } = useAuth();
+const canAddNamespace = computed(() => hasAuth(RELEASE_PERMS.ADD_NAMESPACE));
+const kmsConfig = ref<Api.ReleaseManage.KmsConfig | null>(null);
+const kmsNamespaces = ref<string[]>([]);
+const nsModalVisible = ref(false);
+const nsSaving = ref(false);
+const nsTargetRowKey = ref<number | null>(null);
+const nsDraft = ref('');
+
+const namespaceOptions = computed(() => kmsNamespaces.value.map(v => ({ label: v, value: v })));
+const targetEnv = computed(() => detail.value?.targetEnv || '');
+
+async function loadKms() {
+  const [cfg, ns] = await Promise.all([
+    fetchGetKmsConfig(),
+    projectId.value ? fetchGetKmsNamespaces(projectId.value) : Promise.resolve(null)
+  ]);
+  if (!cfg.error && cfg.data) kmsConfig.value = cfg.data;
+  if (ns && !ns.error && ns.data) kmsNamespaces.value = ns.data.list || [];
+}
+
+/** 同一发版单内 Namespace 重复的行 key */
+const duplicatedKmsKeys = computed(() => {
+  const count = new Map<string, number>();
+  rows.value.forEach(r => {
+    if (r.deliverableType !== KMS_TYPE) return;
+    const ns = (r.k8sNamespace || '').trim();
+    if (ns) count.set(ns, (count.get(ns) || 0) + 1);
+  });
+  return new Set(
+    rows.value
+      .filter(r => r.deliverableType === KMS_TYPE && (count.get((r.k8sNamespace || '').trim()) || 0) > 1)
+      .map(r => r.key)
+  );
+});
+
+function kmsStateOf(row: Row): KmsState {
+  return { ...row.kms, namespace: (row.k8sNamespace || '').trim(), fileName: (row.deliverableId || '').trim() };
+}
+
+/** 修改 KMS 字段：未改过的字段随 Namespace 等自动更新，申请人改过的保留 */
+function onKmsChange(row: Row, patch: Partial<KmsState>) {
+  if (!row.mine) return;
+  // 「手动修改」关闭时，换 Namespace 全部重新生成
+  const next =
+    !row.kmsEdit && patch.namespace !== undefined
+      ? resetKms(kmsConfig.value, targetEnv.value, patch.namespace)
+      : applyKmsChange(kmsConfig.value, targetEnv.value, kmsStateOf(row), patch);
+  setKmsState(row, next);
+}
+
+function setKmsState(row: Row, state: KmsState) {
+  const { namespace, fileName, ...kms } = state;
+  row.k8sNamespace = namespace;
+  row.deliverableId = fileName;
+  row.kms = kms;
+}
+
+/** 切换「手动修改」：关闭时恢复为自动生成的内容 */
+function onKmsToggleEdit(row: Row, on: boolean) {
+  if (!row.mine) return;
+  row.kmsEdit = on;
+  if (!on) setKmsState(row, resetKms(kmsConfig.value, targetEnv.value, (row.k8sNamespace || '').trim()));
+}
+
+const nsDraftError = computed(() => {
+  const v = nsDraft.value.trim();
+  if (!v) return '';
+  if (v.length > 32) return '不能超过 32 个字符';
+  if (!/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(v)) return '只能用小写字母、数字和连字符，且首尾必须是字母或数字';
+  if (kmsNamespaces.value.includes(v)) return '该 Namespace 已存在，请直接在下拉框中选择';
+  return '';
+});
+
+function openNamespaceModal(rowKey?: number) {
+  if (!canAddNamespace.value) return;
+  nsTargetRowKey.value = rowKey ?? null;
+  nsDraft.value = '';
+  nsModalVisible.value = true;
+}
+
+async function saveNamespace() {
+  const ns = nsDraft.value.trim();
+  if (!ns) {
+    message.warning('请填写 K8s Namespace');
+    return;
+  }
+  if (nsDraftError.value) {
+    message.warning(nsDraftError.value);
+    return;
+  }
+  nsSaving.value = true;
+  const { data, error } = await fetchAddKmsNamespace({ projectId: projectId.value, namespace: ns });
+  nsSaving.value = false;
+  if (error || !data) return;
+  kmsNamespaces.value = data.list || [];
+  message.success(`已添加 Namespace ${ns}`);
+  nsModalVisible.value = false;
+  if (nsTargetRowKey.value !== null) {
+    const target = rows.value.find(d => d.key === nsTargetRowKey.value);
+    if (target && target.mine && target.deliverableType === KMS_TYPE) onKmsChange(target, { namespace: ns });
+  }
+}
+
 const mineCount = computed(() => rows.value.filter(r => r.mine).length);
 const othersCount = computed(() => rows.value.filter(r => !r.mine).length);
 
@@ -372,7 +509,9 @@ async function onPickFile(row: Row, role: Api.ReleaseManage.DeliverableFileRole,
     fileSize: data.fileSize
   };
   row.files = buildFilesList(row.deliverableType, row.fileMap);
-  row.deliverableId = buildFileDeliverableId(row.deliverableType, row.fileMap);
+  if (row.deliverableType !== 'k8s') {
+    row.deliverableId = buildFileDeliverableId(row.deliverableType, row.fileMap);
+  }
   message.success(`已上传：${data.originalName}`);
 }
 
@@ -381,7 +520,9 @@ function removeUploadedFile(row: Row, role: Api.ReleaseManage.DeliverableFileRol
   const prevId = row.fileMap[role]?.fileId;
   Reflect.deleteProperty(row.fileMap, role);
   row.files = buildFilesList(row.deliverableType, row.fileMap);
-  row.deliverableId = buildFileDeliverableId(row.deliverableType, row.fileMap);
+  if (row.deliverableType !== 'k8s') {
+    row.deliverableId = buildFileDeliverableId(row.deliverableType, row.fileMap);
+  }
   cleanupTempFile(prevId);
 }
 
@@ -409,6 +550,19 @@ function toRow(d: Api.ReleaseManage.Deliverable, applicantId: number): Row {
     versionNumber,
     iosDownloadUrl: d.deliverableType === 'mobile' ? d.iosDownloadUrl || '' : '',
     androidDownloadUrl: d.deliverableType === 'mobile' ? d.androidDownloadUrl || '' : '',
+    k8sNamespace: d.deliverableType === KMS_TYPE ? d.k8sNamespace || '' : '',
+    dbInfo: d.deliverableType === 'db' ? copyDbInfo(d.dbInfo) : null,
+    originalDbInfo: d.deliverableType === 'db' && d.dbInfo ? copyDbInfo(d.dbInfo, true) : null,
+    nacosGroup: d.deliverableType === 'nacos' ? (d.nacosGroup || '').trim() : '',
+    originalNacosGroup: d.deliverableType === 'nacos' ? (d.nacosGroup || '').trim() : '',
+    kms: d.kmsInfo
+      ? {
+          cluster: d.kmsInfo.cluster,
+          secretPath: d.kmsInfo.secretPath,
+          gitlabPath: d.kmsInfo.gitlabPath
+        }
+      : emptyKmsForm(),
+    kmsEdit: Boolean(d.kmsInfo?.customized),
     fileMap,
     uploadingRole: '',
     changeDesc: d.changeDesc,
@@ -449,38 +603,21 @@ watch(visible, async show => {
   }
   detail.value = data;
   rows.value = data.deliverables.map(d => toRow(d, data.applicantId));
-  await Promise.all([loadImageCodes(), loadAppCodes()]);
+  await Promise.all([loadImageCodes(), loadAppCodes(), loadKms(), loadDbOptions()]);
 });
 
-/** 发版单的计划日期 + 发版窗口开始时间（YYYY-MM-DD HH:mm）；窗口为空时按 00:00；无计划日期时为空 */
-const releaseMinPlannedTime = computed(() => {
-  const d = detail.value;
-  if (!d || !d.releaseDate) return '';
-  const start = (d.releaseWindow || '').match(/\d{2}:\d{2}/)?.[0] || '00:00';
-  return `${d.releaseDate.slice(0, 10)} ${start}`;
-});
-
-function plannedTimeError(value: string): string {
-  const t = (value || '').trim().replace('T', ' ');
-  const m = t.match(/^(\d{4}-\d{2}-\d{2})(?: (\d{2}):(\d{2})(?::\d{2})?)?$/);
-  if (!m) return '计划时间格式不正确';
-  if (m[2] !== undefined && m[3] !== '00' && m[3] !== '30') return '计划时间的分钟只能选择 00 或 30';
-  const min = releaseMinPlannedTime.value;
-  if (min && `${m[1]} ${m[2] || '00'}:${m[3] || '00'}` < min) {
-    return `计划时间不能早于发版单的计划日期/窗口（${min}）`;
-  }
-  return '';
-}
-
+/** 交付物计划时间自动取发版单的发版日期与窗口开始时间；无窗口时只有日期 */
 function defaultPlannedTime() {
   const d = detail.value;
-  if (!d) return '';
-  const start = (d.releaseWindow || '').match(/\d{2}:\d{2}/)?.[0];
-  return d.releaseDate && start ? `${d.releaseDate} ${start}` : '';
+  const date = d?.releaseDate?.slice(0, 10) || '';
+  if (!d || !date) return '';
+  const start = (d.releaseWindow || '').match(/([0-9]{1,2}):([0-9]{2})/);
+  if (!start) return date;
+  return [date, [start[1].padStart(2, '0'), start[2]].join(':')].join(' ');
 }
 
-function addRow() {
-  rows.value.unshift({
+function createRow(): Row {
+  return {
     key: ++seq,
     id: null,
     mine: true,
@@ -497,6 +634,11 @@ function addRow() {
     versionNumber: '',
     iosDownloadUrl: '',
     androidDownloadUrl: '',
+    k8sNamespace: '',
+    dbInfo: null,
+    nacosGroup: '',
+    kms: emptyKmsForm(),
+    kmsEdit: false,
     fileMap: {},
     uploadingRole: '',
     changeDesc: '',
@@ -506,7 +648,34 @@ function addRow() {
     remark: '',
     relatedBugIds: [],
     relatedReqIds: []
-  });
+  };
+}
+
+function addRow() {
+  rows.value.unshift(createRow());
+}
+
+const canCopyDeliverable = computed(() => hasAuth(RELEASE_PERMS.COPY_DELIVERABLE));
+const copyDeliverableDisabled = computed(
+  () => loading.value || saving.value || !detail.value || !['draft', 'rejected'].includes(detail.value.status)
+);
+
+async function copyRow(key: number) {
+  if (!canCopyDeliverable.value || copyDeliverableDisabled.value) return;
+  const index = rows.value.findIndex(d => d.key === key);
+  if (index < 0) return;
+  const source = rows.value[index];
+  if (!source.mine) return;
+  const copied = createRow();
+  copied.changeDesc = source.changeDesc || '';
+  copied.relatedBugIds = [...(source.relatedBugIds || [])];
+  copied.relatedReqIds = [...(source.relatedReqIds || [])];
+  copied.plannedTime = source.plannedTime || defaultPlannedTime();
+  copied.copied = true;
+  rows.value.splice(index + 1, 0, copied);
+  await nextTick();
+  const el = document.querySelector<HTMLElement>(`[data-deliverable-key="${copied.key}"]`);
+  el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 function changeRowType(row: Row, t: string) {
@@ -531,6 +700,12 @@ function changeRowType(row: Row, t: string) {
   row.versionNumber = '';
   row.iosDownloadUrl = '';
   row.androidDownloadUrl = '';
+  row.k8sNamespace = '';
+  row.dbInfo = t === 'db' ? emptyDbInfo() : null;
+  row.nacosGroup = '';
+  row.kms = emptyKmsForm();
+  row.kmsEdit = false;
+  if (t === KMS_TYPE) onKmsChange(row, { namespace: '' });
 }
 
 function removeRow(key: number) {
@@ -565,6 +740,120 @@ function updateRowField(
   row[field] = value;
 }
 
+const dbOptions = ref<Api.ReleaseManage.DbOptionMap>(emptyDbOptions());
+const dbAddPermissions = computed<Record<OptionFieldKey, boolean>>(() => ({
+  nacosGroup: hasAuth(RELEASE_PERMS.ADD_NACOS_GROUP),
+  dbIp: hasAuth(RELEASE_PERMS.ADD_DB_IP),
+  dbName: hasAuth(RELEASE_PERMS.ADD_DB_NAME),
+  schemaName: hasAuth(RELEASE_PERMS.ADD_DB_SCHEMA),
+  execUser: hasAuth(RELEASE_PERMS.ADD_DB_USER)
+}));
+const dbAddVisible = ref(false);
+const dbAddSaving = ref(false);
+const dbAddField = ref<OptionFieldKey>('dbIp');
+const dbAddRowKey = ref<number | null>(null);
+const dbAddError = ref('');
+const dbAddForm = ref({ value: '', cnDescription: '', enDescription: '' });
+const dbAddMeta = computed(() => OPTION_FIELDS.find(f => f.key === dbAddField.value)!);
+
+async function loadDbOptions() {
+  const pid = projectId.value;
+  dbOptions.value = emptyDbOptions();
+  if (!pid) return;
+  const { data, error } = await fetchGetDbOptions(pid);
+  if (!error && data && pid === projectId.value) dbOptions.value = { ...emptyDbOptions(), ...data.options };
+}
+
+function openDbAdd(row: Row, field: OptionFieldKey) {
+  const expected = field === 'nacosGroup' ? 'nacos' : 'db';
+  if (!row.mine || row.deliverableType !== expected || !dbAddPermissions.value[field]) return;
+  dbAddField.value = field;
+  dbAddRowKey.value = row.key;
+  dbAddForm.value = { value: '', cnDescription: '', enDescription: '' };
+  dbAddError.value = '';
+  dbAddVisible.value = true;
+}
+
+async function saveDbOption() {
+  if (dbAddSaving.value) return;
+  const field = dbAddField.value;
+  if (!dbAddPermissions.value[field]) return;
+  const form = dbAddForm.value;
+  const err = dbOptionFormError(field, form.value, form.cnDescription, form.enDescription);
+  if (err) {
+    dbAddError.value = err;
+    return;
+  }
+  const val = normalizeDbOption(field, form.value);
+  const same = (other: string) => {
+    if (field === 'dbIp') return compressIp(other) === compressIp(val);
+    return other.toLowerCase() === val.toLowerCase();
+  };
+  if (dbOptions.value[field].some(o => same(o.value))) {
+    dbAddError.value = `${dbAddMeta.value.label}「${val}」已存在，请直接在下拉框中选择`;
+    return;
+  }
+  dbAddSaving.value = true;
+  dbAddError.value = '';
+  try {
+    const pid = projectId.value;
+    const { data, error } = await fetchAddDbOption({
+      projectId: pid,
+      type: DB_OPTION_TYPES[field],
+      value: form.value.trim(),
+      cnDescription: form.cnDescription.trim(),
+      enDescription: form.enDescription.trim()
+    });
+    if (error || !data) {
+      dbAddError.value = error?.message || '添加失败，请重试';
+      return;
+    }
+    if (pid !== projectId.value) return;
+    const refreshed = await fetchGetDbOptions(pid);
+    if (pid !== projectId.value) return;
+    dbOptions.value = {
+      ...emptyDbOptions(),
+      ...(!refreshed.error && refreshed.data ? refreshed.data.options : data.options)
+    };
+    const target = rows.value.find(r => r.key === dbAddRowKey.value);
+    if (target) changeOptionField(target, field, data.value);
+    dbAddVisible.value = false;
+    message.success(`已添加${dbAddMeta.value.label}`);
+  } finally {
+    dbAddSaving.value = false;
+  }
+}
+
+const dbAddTitle = computed(() =>
+  dbAddField.value === 'nacosGroup'
+    ? '添加 Nacos Config Group'
+    : `添加${dbAddMeta.value.label}（${dbAddMeta.value.en}）`
+);
+
+const dbAddPlaceholder = computed(() => dbAddMeta.value.placeholder);
+
+function compressIp(value: string): string {
+  try {
+    return new URL(`http://[${value}]`).hostname;
+  } catch {
+    return value;
+  }
+}
+
+function changeOptionField(row: Row, field: OptionFieldKey, value: string) {
+  if (field === 'nacosGroup') {
+    if (!row.mine || row.deliverableType !== 'nacos') return;
+    row.nacosGroup = value;
+    return;
+  }
+  updateDbField(row, field, value);
+}
+
+function updateDbField(row: Row, field: DbFieldKey, value: string) {
+  if (!row.mine || row.deliverableType !== 'db') return;
+  row.dbInfo = { ...copyDbInfo(row.dbInfo), [field]: value };
+}
+
 function toPayload(d: Row): Api.ReleaseManage.DeliverableSaveItem {
   const base: Api.ReleaseManage.DeliverableSaveItem = {
     id: d.id,
@@ -574,20 +863,37 @@ function toPayload(d: Row): Api.ReleaseManage.DeliverableSaveItem {
     changeDesc: d.changeDesc,
     sopChapter: d.sopChapter,
     bankExecutor: d.bankExecutor,
-    plannedTime: d.plannedTime,
+    plannedTime: d.plannedTime?.trim() ? d.plannedTime : defaultPlannedTime(),
     remark: d.remark,
     relatedBugIds: [...(d.relatedBugIds || [])],
     relatedReqIds: [...(d.relatedReqIds || [])],
     iosDownloadUrl: d.deliverableType === 'mobile' ? (d.iosDownloadUrl || '').trim() : '',
-    androidDownloadUrl: d.deliverableType === 'mobile' ? (d.androidDownloadUrl || '').trim() : ''
+    androidDownloadUrl: d.deliverableType === 'mobile' ? (d.androidDownloadUrl || '').trim() : '',
+    k8sNamespace: d.deliverableType === KMS_TYPE ? (d.k8sNamespace || '').trim() : '',
+    dbInfo: d.deliverableType === 'db' ? copyDbInfo(d.dbInfo, true) : null,
+    nacosGroup: d.deliverableType === 'nacos' ? (d.nacosGroup || '').trim() : ''
   };
+  if (d.id == null && d.copied) base.copied = true;
+  if (d.deliverableType === KMS_TYPE) {
+    // 交付物 ID 即文件名
+    base.deliverableId = (d.deliverableId || '').trim();
+    base.files = [];
+    // 未打开「手动修改」时不传，由后端按环境与 Namespace 生成
+    if (!d.kmsEdit) return base;
+    base.kmsCluster = d.kms.cluster.trim();
+    base.kmsSecretPath = d.kms.secretPath.trim();
+    base.kmsGitlabPath = d.kms.gitlabPath.trim();
+  }
   if (d.deliverableType === 'docker') {
     base.deliverableId = joinDockerId(d.imageName, d.imageTag, d.rollbackTag);
   } else if (d.deliverableType === 'mobile') {
     base.deliverableId = joinMobileId(d.appName, d.versionName, d.versionNumber);
   } else if (isFileDeliverable(d.deliverableType)) {
     base.files = buildFilesList(d.deliverableType, d.fileMap);
-    base.deliverableId = buildFileDeliverableId(d.deliverableType, d.fileMap);
+    base.deliverableId =
+      d.deliverableType === 'k8s'
+        ? (d.deliverableId || '').trim()
+        : buildFileDeliverableId(d.deliverableType, d.fileMap);
   }
   return base;
 }
@@ -619,13 +925,17 @@ async function save() {
         break;
       }
       fileSlotsOf(d.deliverableType)
-        .filter(slot => !d.fileMap[slot.role])
+        .filter(slot => !slot.optional && !d.fileMap[slot.role])
         .forEach(slot => missingFields.push(slot.label));
+    } else if (d.deliverableType === KMS_TYPE) {
+      missingFields.push(...kmsMissing(kmsStateOf(d)));
     } else if (!d.deliverableId?.trim()) {
       missingFields.push('交付物标识');
     }
-    if (!d.plannedTime?.trim()) missingFields.push('计划时间');
+    if (d.deliverableType === 'k8s' && !d.deliverableId?.trim()) missingFields.push('GitLab仓库发布地址');
     if (!d.changeDesc?.trim()) missingFields.push('变更说明');
+    if (d.deliverableType === 'db') missingFields.push(...dbMissing(d.dbInfo));
+    if (d.deliverableType === 'nacos' && !d.nacosGroup?.trim()) missingFields.push('Group');
     if (missingFields.length > 0) {
       formErr.value = `${prefix}缺少必填项：${missingFields.join('、')}`;
       break;
@@ -633,6 +943,27 @@ async function save() {
     if (!(d.relatedBugIds || []).length && !(d.relatedReqIds || []).length) {
       formErr.value = `${prefix}的关联缺陷号和关联需求编号至少填写一个`;
       break;
+    }
+    if (d.deliverableType === 'db') {
+      const dbErr = dbFormatError(d.dbInfo) || dbSelectionError(d.dbInfo, d.originalDbInfo, dbOptions.value);
+      if (dbErr) {
+        formErr.value = `${prefix}（DB Script）${dbErr}`;
+        break;
+      }
+    }
+    if (d.deliverableType === 'k8s') {
+      const k8sErr = k8sReleaseUrlError(d.deliverableId);
+      if (k8sErr) {
+        formErr.value = `${prefix}（K8S Tuning）${k8sErr}`;
+        break;
+      }
+    }
+    if (d.deliverableType === 'nacos') {
+      const groupErr = nacosGroupSelectionError(d.nacosGroup, d.originalNacosGroup, dbOptions.value);
+      if (groupErr) {
+        formErr.value = `${prefix}（Nacos Config）${groupErr}`;
+        break;
+      }
     }
     if (d.deliverableType === 'mobile') {
       const urlErr =
@@ -643,10 +974,16 @@ async function save() {
         break;
       }
     }
-    const timeErr = plannedTimeError(d.plannedTime);
-    if (timeErr) {
-      formErr.value = `${prefix}${timeErr}`;
-      break;
+    if (d.deliverableType === KMS_TYPE && !formErr.value) {
+      const kmsErr = kmsFormatError(kmsStateOf(d));
+      if (kmsErr) {
+        formErr.value = `${prefix}（KMS Secret）${kmsErr}`;
+        break;
+      }
+      if (duplicatedKmsKeys.value.has(d.key)) {
+        formErr.value = `${prefix}（KMS Secret）Namespace「${d.k8sNamespace}」在本发版单内重复`;
+        break;
+      }
     }
   }
   if (formErr.value) {
@@ -710,18 +1047,33 @@ async function save() {
           <!-- 本人提交：可编辑 -->
           <DeliverableCard
             v-if="d.mine"
+            :data-deliverable-key="d.key"
             :item="d"
             :index="i"
             :dict="dict"
             :submitter-text="`提交人：${submitterLabel(d)}（本人）`"
             :image-options="imageOptions"
             :app-options="appOptions"
-            :min-planned-time="releaseMinPlannedTime"
+            :target-env="targetEnv"
+            :kms-config="kmsConfig"
+            :namespace-options="namespaceOptions"
+            :can-add-namespace="canAddNamespace"
+            :db-options="dbOptions"
+            :db-add-permissions="dbAddPermissions"
+            :kms-duplicated="duplicatedKmsKeys.has(d.key)"
+            :can-copy="canCopyDeliverable"
+            :copy-disabled="copyDeliverableDisabled"
+            @copy="copyRow(d.key)"
             @remove="removeRow(d.key)"
             @change-type="(v: string) => changeRowType(d, v)"
             @quick-add-image="openImageModal(d.key)"
             @docker-change="onDockerPartChange(d)"
             @quick-add-app="openAppModal(d.key)"
+            @quick-add-namespace="openNamespaceModal(d.key)"
+            @kms-change="patch => onKmsChange(d, patch)"
+            @db-change="(field, v) => changeOptionField(d, field, v)"
+            @db-add="field => openDbAdd(d, field)"
+            @kms-toggle-edit="v => onKmsToggleEdit(d, v)"
             @mobile-change="onMobilePartChange(d)"
             @pick-file="(role, e) => onPickFile(d, role, e)"
             @remove-file="role => removeUploadedFile(d, role)"
@@ -739,7 +1091,13 @@ async function save() {
             readonly-label="他人提交 · 只读"
             :image-options="imageOptions"
             :app-options="appOptions"
-            :min-planned-time="releaseMinPlannedTime"
+            :target-env="targetEnv"
+            :kms-config="kmsConfig"
+            :namespace-options="namespaceOptions"
+            :can-add-namespace="canAddNamespace"
+            :db-options="dbOptions"
+            :db-add-permissions="dbAddPermissions"
+            :kms-duplicated="duplicatedKmsKeys.has(d.key)"
           />
         </template>
       </div>
@@ -758,6 +1116,86 @@ async function save() {
     </template>
   </NModal>
 
+  <NModal
+    v-model:show="dbAddVisible"
+    preset="card"
+    :title="dbAddTitle"
+    style="width: min(440px, 92vw)"
+    :segmented="{ content: true, footer: 'soft' }"
+    :mask-closable="!dbAddSaving"
+  >
+    <NForm label-placement="top" size="small" :show-feedback="false" class="flex-col gap-12px">
+      <NFormItem :label="dbAddMeta.label" required>
+        <NInput v-model:value="dbAddForm.value" :placeholder="dbAddPlaceholder" />
+      </NFormItem>
+      <div class="text-12px text-#94a3b8">
+        最多 32 个字符
+        <template v-if="dbAddField === 'dbIp'">，超长的 IPv6 会自动压缩</template>
+        <template v-if="dbAddField === 'nacosGroup'">，可使用字母、数字、点、冒号、下划线和连字符</template>
+      </div>
+      <NFormItem label="中文描述" required>
+        <NInput v-model:value="dbAddForm.cnDescription" placeholder="请输入中文描述" />
+      </NFormItem>
+      <NFormItem label="英文描述" required>
+        <NInput
+          v-model:value="dbAddForm.enDescription"
+          placeholder="Enter English description"
+          @keyup.enter="saveDbOption"
+        />
+      </NFormItem>
+      <NAlert v-if="dbAddError" type="error" :show-icon="false">{{ dbAddError }}</NAlert>
+    </NForm>
+    <template #footer>
+      <div class="flex justify-end gap-8px">
+        <NButton size="small" :disabled="dbAddSaving" @click="dbAddVisible = false">取消</NButton>
+        <NButton size="small" type="primary" :loading="dbAddSaving" @click="saveDbOption">保存并选中</NButton>
+      </div>
+    </template>
+  </NModal>
+
+  <NModal
+    v-model:show="nsModalVisible"
+    preset="card"
+    title="快捷添加 Namespace 下拉项"
+    style="width: min(460px, 92vw)"
+    :segmented="{ content: true, footer: 'soft' }"
+  >
+    <NForm label-placement="top" size="small" :show-feedback="false" class="flex-col gap-12px">
+      <div class="grid-2">
+        <NFormItem label="字典类型 Type">
+          <NInput value="K8S_NAMESPACE" disabled />
+        </NFormItem>
+        <NFormItem label="归属范围">
+          <NInput :value="`当前项目（${projectId}）`" disabled />
+        </NFormItem>
+      </div>
+      <NFormItem label="K8s Namespace" required>
+        <NInput
+          v-model:value="nsDraft"
+          maxlength="32"
+          placeholder="如 payment-core（小写字母、数字、连字符）"
+          :status="nsDraftError ? 'error' : undefined"
+          @keyup.enter="saveNamespace"
+        />
+      </NFormItem>
+      <div v-if="nsDraftError" class="text-12px text-#d03050">{{ nsDraftError }}</div>
+      <div class="text-12px text-#94a3b8">Namespace 按项目保存，不分环境；添加后会自动选中。</div>
+    </NForm>
+    <template #footer>
+      <div class="flex justify-end gap-8px">
+        <NButton size="small" @click="nsModalVisible = false">取消</NButton>
+        <NButton
+          size="small"
+          type="primary"
+          :loading="nsSaving"
+          :disabled="!nsDraft.trim() || Boolean(nsDraftError)"
+          @click="saveNamespace"
+        >
+          保存并刷新下拉
+        </NButton>
+      </div>
+    </template>
+  </NModal>
   <NModal
     v-model:show="imageModalVisible"
     preset="card"
@@ -949,16 +1387,13 @@ async function save() {
 }
 .d-card-meta {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 .d-card-docker-row {
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
-}
-.d-card-meta--file {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .d-card-files {
   display: grid;

@@ -206,7 +206,33 @@ declare namespace Api {
       fileSize: number;
     }
 
+    /** DB Script 专用数据库信息（不含密码） */
+    interface DbInfo {
+      dbIp: string;
+      dbName: string;
+      schemaName: string;
+      execUser: string;
+    }
+
+    interface DbOption {
+      value: string;
+      cnDescription: string;
+      enDescription: string;
+    }
+
+    type OptionFieldKey = keyof DbInfo | 'nacosGroup';
+    type DbOptionMap = Record<OptionFieldKey, DbOption[]>;
+
+    interface DbOptionsOutput {
+      projectId: string;
+      options: DbOptionMap;
+    }
+
     interface DeliverableInput {
+      /** DB Script 专用：数据库 IP、数据库名、Schema 名、执行用户名 */
+      dbInfo?: DbInfo | null;
+      /** Nacos Config 专用：Group */
+      nacosGroup?: string | null;
       deliverableType: string;
       deliverableId: string;
       files?: DeliverableFileRef[];
@@ -223,6 +249,12 @@ declare namespace Api {
       iosDownloadUrl?: string;
       /** Mobile App 专用：Android 包下载链接（Mobile App 必填，http(s) 链接） */
       androidDownloadUrl?: string;
+      /** KMS Secret 专用：K8s Namespace（KMS Secret 必填） */
+      k8sNamespace?: string;
+      /** KMS Secret 专用：以下字段先自动生成、申请人可修改；文件名放在 deliverableId */
+      kmsCluster?: string;
+      kmsSecretPath?: string;
+      kmsGitlabPath?: string;
     }
 
     interface Deliverable extends DeliverableInput {
@@ -231,6 +263,8 @@ declare namespace Api {
       sortOrder: number;
       execStatus: string;
       done: boolean;
+      /** KMS Secret 专用：后端按发版单当前目标环境生成的 KMS 文件信息；其他类型为 null */
+      kmsInfo?: KmsInfo | null;
       /** 提交人用户 ID（字符串形式，与 base.currentUser.id 比对时统一转字符串） */
       submitterId: string;
       submitterName: string;
@@ -239,6 +273,7 @@ declare namespace Api {
     /** 保存交付物：带 id 表示更新本人已有行，不带 id 表示新增；未包含的本人旧行视为删除 */
     interface DeliverableSaveItem extends DeliverableInput {
       id?: number | null;
+      copied?: boolean;
     }
 
     interface DeliverablesSaveBody {
@@ -334,6 +369,37 @@ declare namespace Api {
       id?: number | null;
       deliverables: DeliverableInput[];
       submit: boolean;
+    }
+
+    /** KMS Secret：后端按目标环境生成的文件信息 */
+    interface KmsInfo {
+      env: string;
+      configured: boolean;
+      cluster: string;
+      /** Secret 路径前缀 */
+      prefix: string;
+      namespace: string;
+      secretPath: string;
+      fileName: string;
+      repoUrl: string;
+      repoDir: string;
+      /** GitLab 完整路径：默认 = 仓库地址 + 目标目录 + 文件名 */
+      gitlabPath: string;
+      /** 是否有申请人手动修改过的内容 */
+      customized?: boolean;
+    }
+
+    /** KMS Secret：某目标环境的映射；configured=false 表示尚未配置 */
+    type KmsEnvConfig = KmsInfo;
+
+    interface KmsConfig {
+      repoUrl: string;
+      envs: KmsEnvConfig[];
+    }
+
+    interface KmsNamespaceList {
+      projectId: string;
+      list: string[];
     }
   }
 }

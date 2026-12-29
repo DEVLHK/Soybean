@@ -1,4 +1,5 @@
 import type { ReleaseDict } from './constants';
+import { dbIdDisplay, dbInfoLines, nacosGroupDisplay } from './db-info';
 
 /** Mobile App：deliverableId 固定三行存储（App Name / Version Name / Version Number）；无标签的历史文本整体视为 App Name */
 function splitMobileId(id: string): [string, string, string] {
@@ -107,13 +108,13 @@ function splitLines(text: string): string[] {
 
 const ROLE_LABEL_EN: Record<string, string> = {
   backup: 'Backup',
-  update: 'Update',
+  update: 'Release',
   rollback: 'Rollback',
   main: 'Main'
 };
 const ROLE_LABEL_ZH: Record<string, string> = {
   backup: '备份 Backup',
-  update: '更新 Update',
+  update: '发版脚本 Release',
   rollback: '回滚 Rollback',
   main: '主文件 Main'
 };
@@ -122,6 +123,7 @@ function roleLabel(type: string, role: string, en: boolean): string {
   if (role === 'main') {
     if (type === 'nacos') return en ? 'Config' : '配置 Config';
     if (type === 'report') return en ? 'Template' : '模板 Template';
+    if (type === 'k8s') return en ? 'K8S File' : 'K8S 文件';
   }
   return (en ? ROLE_LABEL_EN : ROLE_LABEL_ZH)[role] || role;
 }
@@ -131,6 +133,7 @@ const ROLE_ORDER = ['backup', 'update', 'main', 'rollback'];
 const FILE_PREFIX_ROLE: Record<string, string> = {
   backup: 'backup',
   update: 'update',
+  release: 'update',
   rollback: 'rollback',
   config: 'main',
   template: 'main',
@@ -169,7 +172,7 @@ function buildChecklistItem(
   typeName: (t: string) => string
 ): ChecklistItem {
   const type = d.deliverableType;
-  const id = (d.deliverableId || '').trim();
+  const id = (type === 'db' ? dbIdDisplay(d.deliverableId) : d.deliverableId || '').trim();
   const details: LabeledLine[] = [];
   let title = '';
   const files = collectFiles(d, en);
@@ -204,6 +207,22 @@ function buildChecklistItem(
         href: httpUrl(androidUrl),
         linkText: 'Download Android Package'
       });
+  } else if (type === 'kms') {
+    // KMS Secret：只列出 Namespace、Secret 路径、文件名与 GitLab 完整路径（后端按发版单当前目标环境生成），不含文件内容
+    const info = d.kmsInfo;
+    const ns = (info?.namespace || d.k8sNamespace || '').trim();
+    title = ns;
+    details.push({ label: 'Namespace', value: ns || '—' });
+    if (info && (info.configured || info.secretPath)) {
+      details.push({ label: 'Secret Path', value: info.secretPath || '—' });
+      details.push({ label: 'File Name', value: info.fileName || '—' });
+      details.push({ label: 'Repo Path', value: info.gitlabPath || '—' });
+    } else {
+      details.push({ label: 'KMS', value: en ? 'Not configured' : '尚未配置' });
+    }
+  } else if (type === 'k8s') {
+    title = id;
+    details.push({ label: en ? 'GitLab Release URL' : 'GitLab仓库发布地址', value: id || '-' });
   } else if (FILE_TYPES.includes(type) && splitLines(id).length > 0 && splitLines(id).every(l => parseFileLine(l))) {
     // 附件型交付物：标识即附件清单，放到附件列展示，避免重复
   } else {
@@ -214,6 +233,12 @@ function buildChecklistItem(
     } else if (idLines.length > 1) {
       idLines.forEach((l, i) => details.push({ label: i === 0 ? (en ? 'Deliverable' : '交付物') : '', value: l }));
     }
+  }
+
+  if (type === 'db') {
+    details.push(...dbInfoLines(d.dbInfo, en));
+  } else if (type === 'nacos') {
+    details.push({ label: 'Group', value: nacosGroupDisplay(d.nacosGroup) });
   }
 
   return {

@@ -2,13 +2,19 @@
 import { computed } from 'vue';
 import { useMessage } from 'naive-ui';
 import { fetchDownloadDeliverableFile } from '@/service/api/release-manage';
+import { useAppStore } from '@/store/modules/app';
 import type { ReleaseDict } from '../shared/constants';
+import { DB_FIELDS, NACOS_GROUP_FIELD, OPTION_FIELDS, nacosGroupDisplay } from '../shared/db-info';
+import type { OptionFieldKey } from '../shared/db-info';
+import { buildKmsInfo, kmsEnvOf } from '../shared/kms';
+import type { KmsForm, KmsState } from '../shared/kms';
+import KmsInfoPanel from './kms-info-panel.vue';
 
 defineOptions({ name: 'DeliverableCard' });
 
 /**
  * 交付物卡片：新增 / 编辑与只读共用同一套结构、栅格与控件。
- * readonly=true 时所有输入控件 disabled，隐藏「删除」「+ 快捷添加镜像」「重传」「移除」和上传入口；
+ * readonly=true 时所有输入控件 disabled，隐藏「复制」「删除」「+ 快捷添加镜像」「重传」「移除」和上传入口；
  * 附件保留文件名与下载，未上传的槽位显示「未上传」。
  */
 export type DeliverableCardItem = {
@@ -26,6 +32,17 @@ export type DeliverableCardItem = {
   versionNumber?: string;
   iosDownloadUrl?: string;
   androidDownloadUrl?: string;
+  /** DB Script 专用：数据库信息 */
+  dbInfo?: Api.ReleaseManage.DbInfo | null;
+  nacosGroup?: string | null;
+  /** KMS Secret 专用：K8s Namespace */
+  k8sNamespace?: string;
+  /** KMS Secret 专用：后端按发版单当前环境生成的信息（详情数据） */
+  kmsInfo?: Api.ReleaseManage.KmsInfo | null;
+  /** KMS Secret 专用：编辑中的字段；只读预览行没有，按 kmsInfo 展示 */
+  kms?: KmsForm;
+  /** KMS Secret 专用：是否已打开「手动修改」 */
+  kmsEdit?: boolean;
   fileMap?: Partial<Record<Api.ReleaseManage.DeliverableFileRole, Api.ReleaseManage.DeliverableFileRef>>;
   uploadingRole?: string;
   relatedBugIds?: string[];
@@ -52,7 +69,7 @@ function normalizeRelatedIds(values: unknown): string[] {
   return out;
 }
 
-type FileSlotDef = { role: Api.ReleaseManage.DeliverableFileRole; label: string; prefix: string };
+type FileSlotDef = { role: Api.ReleaseManage.DeliverableFileRole; label: string; prefix: string; optional?: boolean };
 type FileMap = Partial<Record<Api.ReleaseManage.DeliverableFileRole, Api.ReleaseManage.DeliverableFileRef>>;
 
 const props = withDefaults(
@@ -65,8 +82,17 @@ const props = withDefaults(
     readonlyLabel?: string;
     imageOptions?: { label: string; value: string }[];
     appOptions?: { label: string; value: string }[];
-    /** 发版单的计划日期 + 发版窗口开始时间（YYYY-MM-DD HH:mm）；交付物计划时间不能早于此，为空表示不限制 */
-    minPlannedTime?: string;
+    /** KMS Secret：发版单的目标环境 */
+    targetEnv?: string;
+    /** KMS Secret：按环境的 KMS 映射 */
+    kmsConfig?: Api.ReleaseManage.KmsConfig | null;
+    namespaceOptions?: { label: string; value: string }[];
+    canAddNamespace?: boolean;
+    canCopy?: boolean;
+    copyDisabled?: boolean;
+    kmsDuplicated?: boolean;
+    dbOptions?: Api.ReleaseManage.DbOptionMap;
+    dbAddPermissions?: Record<OptionFieldKey, boolean>;
   }>(),
   {
     readonly: false,
@@ -74,19 +100,33 @@ const props = withDefaults(
     readonlyLabel: '只读',
     imageOptions: () => [],
     appOptions: () => [],
-    minPlannedTime: ''
+    targetEnv: '',
+    kmsConfig: null,
+    namespaceOptions: () => [],
+    canAddNamespace: false,
+    canCopy: false,
+    copyDisabled: false,
+    kmsDuplicated: false,
+    dbOptions: () => ({ dbIp: [], dbName: [], schemaName: [], execUser: [], nacosGroup: [] }),
+    dbAddPermissions: () => ({ dbIp: false, dbName: false, schemaName: false, execUser: false, nacosGroup: false })
   }
 );
 
 const emit = defineEmits<{
   (e: 'remove'): void;
+  (e: 'copy'): void;
   (e: 'changeType', value: string): void;
   (e: 'quickAddImage'): void;
   (e: 'dockerChange'): void;
   (e: 'quickAddApp'): void;
   (e: 'mobileChange'): void;
+  (e: 'quickAddNamespace'): void;
+  (e: 'kmsChange', patch: Partial<KmsState>): void;
+  (e: 'kmsToggleEdit', value: boolean): void;
   (e: 'pickFile', role: Api.ReleaseManage.DeliverableFileRole, ev: Event): void;
   (e: 'removeFile', role: Api.ReleaseManage.DeliverableFileRole): void;
+  (e: 'dbChange', field: OptionFieldKey, value: string): void;
+  (e: 'dbAdd', field: OptionFieldKey): void;
   (
     e: 'updateField',
     field:
@@ -107,12 +147,25 @@ const emit = defineEmits<{
 }>();
 
 const message = useMessage();
+/** 目标环境没有预设 KMS 信息，需要手动填写 */
+const kmsManual = computed(() => Boolean(props.kmsConfig && !kmsEnvOf(props.kmsConfig.envs, props.targetEnv)));
+const kmsValue = computed<KmsState>(() => {
+  const { item } = props;
+  if (item.kms) return { ...item.kms, namespace: item.k8sNamespace || '', fileName: item.deliverableId };
+  return buildKmsInfo(props.kmsConfig, props.targetEnv, item.k8sNamespace, item.kmsInfo, item.deliverableId);
+});
+const kmsEditable = computed(() => {
+  const { item } = props;
+  if (item.kms) return Boolean(item.kmsEdit);
+  const info = buildKmsInfo(props.kmsConfig, props.targetEnv, item.k8sNamespace, item.kmsInfo, item.deliverableId);
+  return Boolean(info.customized);
+});
 const T = 'RELEASE_DELIVERABLE_TYPE';
 
 const FILE_SLOTS: Record<string, FileSlotDef[]> = {
   db: [
-    { role: 'backup', label: '备份脚本 Backup', prefix: 'Backup' },
-    { role: 'update', label: '更新脚本 Update', prefix: 'Update' },
+    { role: 'backup', label: '备份脚本 Backup', prefix: 'Backup', optional: true },
+    { role: 'update', label: '发版脚本 Release', prefix: 'Release' },
     { role: 'rollback', label: '回滚脚本 Rollback', prefix: 'Rollback' }
   ],
   nacos: [
@@ -122,7 +175,8 @@ const FILE_SLOTS: Record<string, FileSlotDef[]> = {
   report: [
     { role: 'main', label: '报表模板文件 Template', prefix: 'Template' },
     { role: 'rollback', label: '回滚文件 Rollback', prefix: 'Rollback' }
-  ]
+  ],
+  k8s: [{ role: 'main', label: 'K8S 文件', prefix: 'K8S File' }]
 };
 
 function fileSlotsOf(type: string): FileSlotDef[] {
@@ -204,47 +258,64 @@ function splitMobileId(id: string): [string, string, string] {
   return parts;
 }
 
-function pad2(n: number) {
-  return String(n).padStart(2, '0');
-}
+const appStore = useAppStore();
 
-function ymdOf(ts: number) {
-  const d = new Date(ts);
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-}
-
-/** 发版单下限：日期部分与开始时分 */
-const minPlanned = computed(() => {
-  const m = (props.minPlannedTime || '').trim().replace('T', ' ');
-  const hit = m.match(/^(\d{4}-\d{2}-\d{2})(?: (\d{2}):(\d{2}))?/);
-  if (!hit) return null;
-  return { date: hit[1], hour: Number(hit[2] || 0), minute: Number(hit[3] || 0) };
+const deleteConfirmText = computed(() => {
+  const type = props.item.deliverableType
+    ? props.dict.label('RELEASE_DELIVERABLE_TYPE', props.item.deliverableType) || props.item.deliverableType
+    : '未选择类型';
+  return `确认删除第 ${props.index + 1} 条交付物（${type}）？确认后会从当前表单移除，保存后才会从发版申请中删除；本次上传且尚未保存的附件会立即清理。`;
 });
 
-/** 禁用早于发版计划日期的日期 */
-function isPlannedDateDisabled(ts: number) {
-  const min = minPlanned.value;
-  return Boolean(min && ymdOf(ts) < min.date);
+function confirmRemove() {
+  if (!props.readonly) emit('remove');
 }
 
-/** 发版当天禁用早于发版窗口开始时间的小时与分钟 */
-function isPlannedTimeDisabled(ts: number) {
-  const min = minPlanned.value;
-  if (!min || ymdOf(ts) !== min.date) return {};
-  return {
-    isHourDisabled: (hour: number) => hour < min.hour,
-    isMinuteDisabled: (minute: number, hour: number | null) => (hour ?? 0) === min.hour && minute < min.minute
-  };
+const optionCardFields = computed<typeof OPTION_FIELDS>(() => {
+  if (props.item.deliverableType === 'db') return DB_FIELDS;
+  if (props.item.deliverableType === 'nacos') return [NACOS_GROUP_FIELD];
+  return [];
+});
+
+function optionCurrent(key: OptionFieldKey): string {
+  if (key === 'nacosGroup') return props.item.nacosGroup?.trim() || '';
+  return props.item.dbInfo?.[key]?.trim() || '';
 }
 
-/** 计划时间分钟只能选 00 或 30 */
-const PLANNED_TIME_PICKER_PROPS = { minutes: [0, 30] };
+function dbSelectOptions(key: OptionFieldKey): { label: string; value: string }[] {
+  const english = appStore.locale === 'en-US';
+  const list = (props.dbOptions[key] || []).map(o => {
+    const desc = (english ? o.enDescription || o.cnDescription : o.cnDescription || o.enDescription) || '';
+    return { value: o.value, label: desc ? `${o.value}（${desc}）` : o.value };
+  });
+  const current = optionCurrent(key);
+  if (current && !list.some(o => o.value === current)) {
+    list.unshift({ value: current, label: english ? `${current} (saved value)` : `${current}（已保存的值）` });
+  }
+  return list;
+}
 
-function normalizePlannedTime(val: string): string | null {
-  const t = (val || '').trim().replace('T', ' ');
-  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(t)) return t.slice(0, 16);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return `${t} 00:00`;
-  return null;
+function filterDbOption(key: OptionFieldKey, pattern: string, option: { value?: unknown }): boolean {
+  const query = pattern.trim().toLowerCase();
+  if (
+    !query ||
+    String(option.value || '')
+      .toLowerCase()
+      .includes(query)
+  )
+    return true;
+  const o = (props.dbOptions[key] || []).find(x => x.value === option.value);
+  return Boolean(o && [o.cnDescription, o.enDescription].some(v => (v || '').toLowerCase().includes(query)));
+}
+
+function selectDbPlaceholder(key: OptionFieldKey): string {
+  const f = OPTION_FIELDS.find(x => x.key === key)!;
+  return `请选择${f.label}，可搜索`;
+}
+
+function addDbLabel(key: OptionFieldKey): string {
+  const f = OPTION_FIELDS.find(x => x.key === key)!;
+  return `添加${f.label}`;
 }
 
 function idPlaceholder(t: string) {
@@ -253,7 +324,8 @@ function idPlaceholder(t: string) {
     db: '脚本文件名',
     nacos: 'namespace / dataId',
     jgp: '调度图名称 / 版本',
-    report: '报表模板名称'
+    report: '报表模板名称',
+    k8s: 'https://gitlab.example.com/group/project/-/releases'
   };
   return map[t] || '交付物标识';
 }
@@ -401,9 +473,28 @@ const appSelectOptions = computed(() => {
         >
           + 快捷添加 App
         </NButton>
+        <NButton
+          v-if="!readonly && item.deliverableType === 'kms' && canAddNamespace"
+          size="tiny"
+          secondary
+          type="primary"
+          @click="emit('quickAddNamespace')"
+        >
+          + 快捷添加 Namespace
+        </NButton>
         <span v-if="submitterText" class="d-submitter">{{ submitterText }}</span>
       </div>
-      <NButton v-if="!readonly" text type="error" size="small" @click="emit('remove')">删除</NButton>
+      <div v-if="!readonly" class="flex items-center gap-8px">
+        <NButton v-if="canCopy" text type="primary" size="small" :disabled="copyDisabled" @click="emit('copy')">
+          复制
+        </NButton>
+        <NPopconfirm positive-text="删除" negative-text="取消" @positive-click="confirmRemove">
+          <template #trigger>
+            <NButton text type="error" size="small">删除</NButton>
+          </template>
+          {{ deleteConfirmText }}
+        </NPopconfirm>
+      </div>
       <NTag v-else size="small" :bordered="false">{{ readonlyLabel }}</NTag>
     </div>
     <div v-if="item.deliverableType === 'docker'" class="d-card-docker-row mb-8px">
@@ -563,28 +654,40 @@ const appSelectOptions = computed(() => {
         />
       </div>
     </div>
+    <KmsInfoPanel
+      v-if="item.deliverableType === 'kms'"
+      :value="kmsValue"
+      :manual="kmsManual"
+      :editable="kmsEditable"
+      :namespace-options="namespaceOptions"
+      :readonly="readonly"
+      :duplicated="kmsDuplicated"
+      @change="(patch: Partial<KmsState>) => emit('kmsChange', patch)"
+      @toggle-edit="(v: boolean) => emit('kmsToggleEdit', v)"
+    />
     <div
+      v-if="
+        item.deliverableType &&
+        item.deliverableType !== 'docker' &&
+        item.deliverableType !== 'mobile' &&
+        item.deliverableType !== 'kms' &&
+        (!isFileDeliverable(item.deliverableType) || item.deliverableType === 'k8s')
+      "
       class="d-card-meta"
-      :class="{
-        'd-card-meta--file':
-          !item.deliverableType ||
-          item.deliverableType === 'docker' ||
-          item.deliverableType === 'mobile' ||
-          isFileDeliverable(item.deliverableType)
-      }"
     >
       <div
         v-if="
           item.deliverableType &&
           item.deliverableType !== 'docker' &&
           item.deliverableType !== 'mobile' &&
-          !isFileDeliverable(item.deliverableType)
+          item.deliverableType !== 'kms' &&
+          (!isFileDeliverable(item.deliverableType) || item.deliverableType === 'k8s')
         "
         class="d-field"
       >
         <span class="d-label">
           <span class="text-#d03050">*</span>
-          交付物标识 Deliverable ID
+          {{ item.deliverableType === 'k8s' ? 'GitLab仓库发布地址' : '交付物标识 Deliverable ID' }}
         </span>
         <NInput
           :value="item.deliverableId"
@@ -594,42 +697,65 @@ const appSelectOptions = computed(() => {
           :placeholder="idPlaceholder(item.deliverableType)"
           :disabled="readonly"
         />
-      </div>
-      <div class="d-field">
-        <span class="d-label">
-          <span class="text-#d03050">*</span>
-          计划时间
+        <span v-if="item.deliverableType === 'k8s' && !readonly" class="text-12px text-#94a3b8">
+          请填写以 http:// 或 https:// 开头的 GitLab 仓库发布地址，不能包含账号信息
         </span>
-        <NDatePicker
-          :formatted-value="normalizePlannedTime(item.plannedTime)"
-          value-format="yyyy-MM-dd HH:mm"
-          format="yyyy-MM-dd HH:mm"
-          type="datetime"
-          size="small"
-          clearable
-          placeholder="选择计划时间"
-          class="w-full"
-          :disabled="readonly"
-          :is-date-disabled="isPlannedDateDisabled"
-          :is-time-disabled="isPlannedTimeDisabled"
-          :time-picker-props="PLANNED_TIME_PICKER_PROPS"
-          @update:formatted-value="
-            (v: string | null) => {
-              if (!readonly) emit('updateField', 'plannedTime', v || '');
-            }
-          "
-        />
       </div>
     </div>
     <div
-      v-if="isFileDeliverable(item.deliverableType)"
+      v-if="optionCardFields.length"
+      class="mt-8px"
+      :class="item.deliverableType === 'db' ? 'grid-2' : 'd-card-meta'"
+    >
+      <div v-for="f in optionCardFields" :key="f.key" class="d-field">
+        <span class="d-label">
+          <span class="text-#d03050">*</span>
+          {{ f.label }}
+          <template v-if="f.en">{{ f.en }}</template>
+        </span>
+        <NInput v-if="readonly" :value="nacosGroupDisplay(optionCurrent(f.key))" size="small" disabled />
+        <div v-else class="flex items-center gap-6px">
+          <NSelect
+            :value="optionCurrent(f.key) || null"
+            :options="dbSelectOptions(f.key)"
+            :filter="(pattern: string, option: { value?: unknown }) => filterDbOption(f.key, pattern, option)"
+            filterable
+            size="small"
+            class="min-w-0 flex-1"
+            :placeholder="selectDbPlaceholder(f.key)"
+            :input-props="{ 'aria-label': f.label }"
+            @update:value="(v: string | null) => emit('dbChange', f.key, v || '')"
+          />
+          <NTooltip v-if="dbAddPermissions[f.key]" trigger="hover">
+            <template #trigger>
+              <NButton
+                size="small"
+                circle
+                class="shrink-0"
+                :aria-label="addDbLabel(f.key)"
+                @click="emit('dbAdd', f.key)"
+              >
+                +
+              </NButton>
+            </template>
+            {{ addDbLabel(f.key) }}
+          </NTooltip>
+        </div>
+      </div>
+    </div>
+    <div
+      v-if="
+        isFileDeliverable(item.deliverableType) &&
+        !(item.deliverableType === 'k8s' && readonly && !fileMapOf(item).main)
+      "
       class="d-card-files mt-8px"
       :class="fileSlotsOf(item.deliverableType).length === 3 ? 'd-card-files--3' : 'd-card-files--2'"
     >
       <div v-for="slot in fileSlotsOf(item.deliverableType)" :key="slot.role" class="d-field">
         <span class="d-label">
-          <span class="text-#d03050">*</span>
+          <span v-if="!slot.optional" class="text-#d03050">*</span>
           {{ slot.label }}
+          <span v-if="slot.optional">（选填）</span>
         </span>
         <div v-if="fileMapOf(item)[slot.role]" class="d-file-chip">
           <div class="d-file-info" :title="fileMapOf(item)[slot.role]!.originalName">
@@ -826,7 +952,7 @@ const appSelectOptions = computed(() => {
 }
 .d-card-meta {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 .d-card-docker-row {
@@ -843,9 +969,6 @@ const appSelectOptions = computed(() => {
   margin-left: 6px;
   color: #2563eb;
   text-decoration: underline;
-}
-.d-card-meta--file {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .d-card-files {
   display: grid;

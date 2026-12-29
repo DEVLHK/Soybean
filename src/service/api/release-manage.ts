@@ -5,6 +5,53 @@ const MANUAL = '/releaseManual';
 const WF = '/releaseWorkflow';
 
 /** 发版管理公共基础数据（枚举、项目、角色、用户、项目岗位） */
+/** KMS Secret：按目标环境的 KMS 映射与 GitLab 仓库地址 */
+export function fetchGetKmsConfig() {
+  return request<Api.ReleaseManage.KmsConfig>({ url: `${APPLY}/getKmsConfig`, method: 'get' });
+}
+
+/** KMS Secret：本项目的 K8s Namespace 下拉列表 */
+export function fetchGetKmsNamespaces(projectId: string) {
+  return request<Api.ReleaseManage.KmsNamespaceList>({
+    url: `${APPLY}/getKmsNamespaces`,
+    method: 'post',
+    data: { projectId }
+  });
+}
+
+/** KMS Secret：快捷添加 K8s Namespace（需按钮权限 B_RELEASE_APPLY::BTN_ADD_NAMESPACE） */
+export function fetchAddKmsNamespace(data: { projectId: string; namespace: string }) {
+  return request<Api.ReleaseManage.KmsNamespaceList & { namespace: string }>({
+    url: `${APPLY}/addKmsNamespace`,
+    method: 'post',
+    data
+  });
+}
+
+/** DB Script：本项目及全局的数据库信息下拉选项 */
+export function fetchGetDbOptions(projectId: string) {
+  return request<Api.ReleaseManage.DbOptionsOutput>({
+    url: `${APPLY}/getDbOptions`,
+    method: 'post',
+    data: { projectId }
+  });
+}
+
+/** DB Script：添加数据库信息下拉选项（后端按字段检查独立按钮权限） */
+export function fetchAddDbOption(data: {
+  projectId: string;
+  type: 'DB_IP' | 'DB_NAME' | 'DB_SCHEMA' | 'DB_EXEC_USER' | 'NACOS_GROUP';
+  value: string;
+  cnDescription: string;
+  enDescription: string;
+}) {
+  return request<Api.ReleaseManage.DbOptionsOutput & { value: string }>({
+    url: `${APPLY}/addDbOption`,
+    method: 'post',
+    data
+  });
+}
+
 export function fetchGetReleaseOptions() {
   return request<Api.ReleaseManage.BaseOptions>({ url: `${APPLY}/getOptions`, method: 'get' });
 }

@@ -3,6 +3,8 @@ import { computed, ref, watch } from 'vue';
 import { useMessage } from 'naive-ui';
 import type { TimelineItemProps } from 'naive-ui';
 import { fetchApproveRelease } from '@/service/api/release-manage';
+import { useAuth } from '@/hooks/business/auth';
+import { RELEASE_PERMS } from '../shared/constants';
 import type { ReleaseDict } from '../shared/constants';
 
 defineOptions({ name: 'ReleaseFlowPanel' });
@@ -13,6 +15,8 @@ const emit = defineEmits<{ (e: 'changed'): void; (e: 'openMail'): void; (e: 'ope
 const message = useMessage();
 const comment = ref('');
 const acting = ref(false);
+const { hasAuth } = useAuth();
+const canMailTemplate = computed(() => hasAuth(RELEASE_PERMS.MAIL_TEMPLATE));
 
 watch(
   () => [props.detail.id, props.detail.workflowInstance?.currentNodeOrder, props.detail.status],
@@ -170,7 +174,7 @@ async function act(action: 'approve' | 'reject') {
           <template v-else>审核已全部完成，甲方邮件模板已生成。</template>
         </div>
         <NButton
-          v-if="['approved', 'releasing', 'released'].includes(detail.status)"
+          v-if="canMailTemplate && ['approved', 'releasing', 'released'].includes(detail.status)"
           class="mt-10px"
           type="primary"
           size="small"

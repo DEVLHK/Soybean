@@ -3,14 +3,32 @@ import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useMessage } from 'naive-ui';
 import dayjs from 'dayjs';
-import { fetchGetReleaseDetail, fetchGetReleaseManuals, fetchSaveRelease } from '@/service/api/release-manage';
+import {
+  fetchGetKmsConfig,
+  fetchGetKmsNamespaces,
+  fetchGetReleaseDetail,
+  fetchGetReleaseManuals,
+  fetchSaveRelease
+} from '@/service/api/release-manage';
 import { useProjectContextStore } from '@/store/modules/project-context';
 import { RELEASE_ROUTES } from '../shared/constants';
 import type { ReleaseDict } from '../shared/constants';
+import { dbFormatError, dbMissing, nacosGroupError } from '../shared/db-info';
+import { k8sReleaseUrlError } from '../shared/k8s-info';
+import { KMS_TYPE, buildKmsInfo, kmsMissing } from '../shared/kms';
 import DeliverableCard from './deliverable-card.vue';
 import FormSection from './form-section.vue';
 
 defineOptions({ name: 'ReleaseFormModal' });
+
+/** KMS Secret：映射与本项目 Namespace 列表（只读预览用） */
+const kmsConfig = ref<Api.ReleaseManage.KmsConfig | null>(null);
+const namespaceOptions = ref<{ label: string; value: string }[]>([]);
+async function loadKms(pid: string) {
+  const [cfg, ns] = await Promise.all([fetchGetKmsConfig(), pid ? fetchGetKmsNamespaces(pid) : Promise.resolve(null)]);
+  if (!cfg.error && cfg.data) kmsConfig.value = cfg.data;
+  namespaceOptions.value = ns && !ns.error && ns.data ? (ns.data.list || []).map(v => ({ label: v, value: v })) : [];
+}
 
 /**
  * create：新建发版申请，只填基本信息与发版窗口，保存为草稿
@@ -160,6 +178,9 @@ watch(visible, async show => {
     if (derived.includes('db')) next.dbChange = true;
     form.value = next;
   }
+  if (form.value.deliverables.some(d => d.deliverableType === KMS_TYPE)) {
+    await loadKms(form.value.projectId);
+  }
   if (isReview.value) {
     await loadManuals();
   }
@@ -236,6 +257,68 @@ async function save(submit: boolean) {
         if (urlErr) {
           formErr.value = `第 ${i + 1} 条交付物（Mobile App）${urlErr}，请先在操作列「编辑交付物」中补充`;
           break;
+        }
+      }
+    }
+    // DB Script：提交审批前复核数据库信息，历史草稿需补填
+    if (!formErr.value) {
+      for (let i = 0; i < f.deliverables.length; i += 1) {
+        const d = f.deliverables[i];
+        if (d.deliverableType !== 'db') continue;
+        const miss = dbMissing(d.dbInfo);
+        const dbErr = miss.length ? `缺少必填项：${miss.join('、')}` : dbFormatError(d.dbInfo);
+        if (dbErr) {
+          formErr.value = `第 ${i + 1} 条交付物（DB Script）${dbErr}，请先在操作列「编辑交付物」中补充`;
+          break;
+        }
+      }
+    }
+    // Nacos Config：提交审批前复核 Group，历史草稿需补填
+    if (!formErr.value) {
+      for (let i = 0; i < f.deliverables.length; i += 1) {
+        const d = f.deliverables[i];
+        if (d.deliverableType !== 'nacos') continue;
+        const groupErr = nacosGroupError(d.nacosGroup);
+        if (groupErr) {
+          formErr.value = `第 ${i + 1} 条交付物（Nacos Config）${groupErr}，请先在操作列「编辑交付物」中补充`;
+          break;
+        }
+      }
+    }
+    // K8S Tuning：提交审批前复核 GitLab 仓库发布地址
+    if (!formErr.value) {
+      for (let i = 0; i < f.deliverables.length; i += 1) {
+        const d = f.deliverables[i];
+        if (d.deliverableType !== 'k8s') continue;
+        const k8sErr = k8sReleaseUrlError(d.deliverableId);
+        if (k8sErr) {
+          formErr.value = `第 ${i + 1} 条交付物（K8S Tuning）${k8sErr}，请先在操作列「编辑交付物」中修改`;
+          break;
+        }
+        if (!(d.files || []).some(file => file && file.fileId && file.fileRole === 'main')) {
+          formErr.value = `第 ${i + 1} 条交付物（K8S Tuning）缺少必填项：K8S 文件，请先在操作列「编辑交付物」中上传 K8S 文件`;
+          break;
+        }
+      }
+    }
+    // KMS Secret：Namespace 必填、同一发版单内不重复、集群与各路径齐全
+    if (!formErr.value) {
+      const kms = f.deliverables.map((d, i) => ({ d, i })).filter(x => x.d.deliverableType === KMS_TYPE);
+      const seen = new Map<string, number>();
+      for (const { d, i } of kms) {
+        if (formErr.value) break;
+        const ns = (d.k8sNamespace || '').trim();
+        const miss = kmsConfig.value
+          ? kmsMissing(buildKmsInfo(kmsConfig.value, f.targetEnv, ns, d.kmsInfo, d.deliverableId))
+          : [];
+        if (ns && miss.length) {
+          formErr.value = `第 ${i + 1} 条交付物（KMS Secret）缺少必填项：${miss.join('、')}，请先保存发版申请，再在操作列「编辑交付物」中补充`;
+        } else if (!ns) {
+          formErr.value = `第 ${i + 1} 条交付物（KMS Secret）缺少 K8s Namespace，请先在操作列「编辑交付物」中补充`;
+        } else if (seen.has(ns)) {
+          formErr.value = `第 ${i + 1} 条交付物（KMS Secret）的 Namespace「${ns}」与第 ${seen.get(ns)} 条重复`;
+        } else {
+          seen.set(ns, i + 1);
         }
       }
     }
@@ -388,6 +471,9 @@ async function save(submit: boolean) {
                 :dict="dict"
                 readonly
                 :submitter-text="`提交人：${d.submitterName || '—'}`"
+                :target-env="form.targetEnv"
+                :kms-config="kmsConfig"
+                :namespace-options="namespaceOptions"
               />
             </div>
           </FormSection>
