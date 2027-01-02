@@ -39,6 +39,8 @@ declare namespace StorageType {
     };
     /** The last login user id */
     lastLoginUserId: string;
+    /** Y when current session must force-change password before entering system */
+    mustChangePassword: CommonType.YesOrNo;
     /** 项目成员明细：用户 id → 上次选择的项目 id */
     projectMemberLastProject: Record<string, string>;
     /** 项目值班管理：用户 id → 上次选择的项目 id */

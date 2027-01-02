@@ -121,8 +121,8 @@ function buildHtmlFragment() {
   return [
     '<table cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;max-width:960px;border:1px solid #cbd5e1;border-collapse:separate;font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#334155;background:#ffffff;">',
     '<tr>',
-    `<td style="padding:10px 14px;background:#646cff;color:#ffffff;font-size:14px;font-weight:600;font-family:Arial,Helvetica,sans-serif;">${escapeHtml(bannerTitle)}</td>`,
-    `<td align="right" style="padding:10px 14px;background:#646cff;color:#ffffff;font-size:13px;font-family:Arial,Helvetica,sans-serif;">${escapeHtml(badge)}</td>`,
+    `<td style="padding:10px 14px;background:#0066CC;color:#ffffff;font-size:14px;font-weight:600;font-family:Arial,Helvetica,sans-serif;">${escapeHtml(bannerTitle)}</td>`,
+    `<td align="right" style="padding:10px 14px;background:#0066CC;color:#ffffff;font-size:13px;font-family:Arial,Helvetica,sans-serif;">${escapeHtml(badge)}</td>`,
     '</tr>',
     `<tr><td colspan="2" style="padding:14px 16px;background:#ffffff;font-family:Arial,Helvetica,sans-serif;">${bodyHtml.value}</td></tr>`,
     '</table>'
@@ -244,57 +244,69 @@ async function markReleased() {
 </script>
 
 <template>
-  <div class="flex-col gap-12px">
-    <div class="flex-y-center flex-wrap gap-8px">
-      <NTag type="success" :bordered="false" size="small">
-        ✓ 审核完成，模板生成时间 {{ detail.mailGeneratedAt || '—' }}
-      </NTag>
-      <div class="flex-1" />
-      <NRadioGroup v-model:value="lang" size="small" @update:value="editing = false">
-        <NRadioButton value="en">English</NRadioButton>
-        <NRadioButton value="zh">中文</NRadioButton>
-      </NRadioGroup>
-      <NRadioGroup v-model:value="fmt" size="small">
-        <NRadioButton value="html">HTML 预览</NRadioButton>
-        <NRadioButton value="text">纯文本</NRadioButton>
-      </NRadioGroup>
+  <div class="rd-mail">
+    <div class="rd-mail__banner">
+      <span class="rd-mail__ok">✓ 审核完成，模板生成时间 {{ detail.mailGeneratedAt || '—' }}</span>
+      <div class="rd-mail__spacer" />
+      <div class="rd-seg">
+        <button
+          type="button"
+          class="rd-seg__btn"
+          :class="{ active: lang === 'en' }"
+          @click="
+            lang = 'en';
+            editing = false;
+          "
+        >
+          English
+        </button>
+        <button
+          type="button"
+          class="rd-seg__btn"
+          :class="{ active: lang === 'zh' }"
+          @click="
+            lang = 'zh';
+            editing = false;
+          "
+        >
+          中文
+        </button>
+      </div>
+      <div class="rd-seg">
+        <button type="button" class="rd-seg__btn" :class="{ active: fmt === 'html' }" @click="fmt = 'html'">
+          HTML 预览
+        </button>
+        <button type="button" class="rd-seg__btn" :class="{ active: fmt === 'text' }" @click="fmt = 'text'">
+          纯文本
+        </button>
+      </div>
     </div>
 
-    <div class="flex gap-12px max-lg:flex-col">
-      <NCard size="small" class="min-w-0 flex-1">
+    <div class="rd-mail__body">
+      <div class="rd-mail-card rd-mail-card--main">
         <div class="pkg-bar">
-          <span class="shrink-0 text-#64748b">银行资源包地址</span>
-          <a
-            v-if="pkgLinkHref"
-            :href="pkgLinkHref"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="min-w-0 break-all text-#2563eb underline"
-          >
+          <span class="pkg-bar__label">银行资源包地址</span>
+          <a v-if="pkgLinkHref" :href="pkgLinkHref" target="_blank" rel="noopener noreferrer" class="pkg-bar__link">
             {{ pkgLink }}
           </a>
-          <span v-else class="min-w-0 break-all" :class="pkgLink ? '' : 'text-#94a3b8'">{{ pkgLink || '未填写' }}</span>
-          <NButton
-            v-if="canPkgShareLink"
-            size="tiny"
-            secondary
-            type="primary"
-            class="shrink-0"
-            @click="emit('editPackageLink')"
-          >
+          <span v-else class="pkg-bar__empty">{{ pkgLink || '未填写' }}</span>
+          <NButton v-if="canPkgShareLink" round size="tiny" class="pkg-bar__btn" @click="emit('editPackageLink')">
             {{ pkgLink ? '修改' : '填写' }}
           </NButton>
         </div>
+
         <div class="mail-head">
-          <span>收件人</span>
-          <NInput v-model:value="mailTo" size="small" placeholder="甲方发布团队邮箱" />
-          <span>抄送</span>
-          <NInput v-model:value="mailCc" size="small" placeholder="抄送邮箱" />
-          <span>主题</span>
-          <NInput v-if="editing" v-model:value="subject" size="small" />
-          <span v-else class="font-600">{{ subject }}</span>
+          <span class="mail-head__k">收件人</span>
+          <NInput v-model:value="mailTo" size="small" round placeholder="甲方发布团队邮箱" />
+          <span class="mail-head__k">抄送</span>
+          <NInput v-model:value="mailCc" size="small" round placeholder="抄送邮箱" />
+          <span class="mail-head__k">主题</span>
+          <NInput v-if="editing" v-model:value="subject" size="small" round />
+          <span v-else class="mail-head__subject">{{ subject }}</span>
         </div>
-        <NDivider class="!my-10px" />
+
+        <div class="mail-divider" />
+
         <NInput v-if="editing" v-model:value="body" type="textarea" :autosize="{ minRows: 18, maxRows: 30 }" />
         <pre v-else-if="fmt === 'text'" class="mail-text">{{ fullMail }}</pre>
         <div v-else class="mail-html">
@@ -306,29 +318,33 @@ async function markReleased() {
           <!-- eslint-disable-next-line vue/no-v-html -->
           <div class="mail-html-body" v-html="bodyHtml" />
         </div>
-        <div class="mt-12px flex-y-center flex-wrap gap-8px">
-          <NButton size="small" @click="copy(subject, '主题')">复制主题</NButton>
-          <NButton size="small" @click="copyBody">{{ fmt === 'html' ? '复制 HTML 正文' : '复制纯文本正文' }}</NButton>
-          <NButton size="small" type="primary" ghost @click="openMailClient">邮件客户端打开</NButton>
-          <NButton size="small" type="primary" @click="downloadEml">下载 .eml 草稿</NButton>
-          <NButton size="small" @click="editing = !editing">{{ editing ? '完成微调' : '在线微调文案' }}</NButton>
-          <NButton v-if="edits[lang]" size="small" quaternary @click="reset">恢复自动生成</NButton>
-          <div class="flex-1" />
+
+        <div class="mail-actions">
+          <NButton round size="small" @click="copy(subject, '主题')">复制主题</NButton>
+          <NButton round size="small" @click="copyBody">
+            {{ fmt === 'html' ? '复制 HTML 正文' : '复制纯文本正文' }}
+          </NButton>
+          <NButton round size="small" class="rd-btn-accent-ghost" @click="openMailClient">邮件客户端打开</NButton>
+          <NButton round size="small" type="primary" @click="downloadEml">下载 .eml 草稿</NButton>
+          <NButton round size="small" @click="editing = !editing">{{ editing ? '完成微调' : '在线微调文案' }}</NButton>
+          <NButton v-if="edits[lang]" round size="small" quaternary @click="reset">恢复自动生成</NButton>
+          <div class="mail-actions__spacer" />
           <NPopconfirm
             v-if="(detail.status === 'approved' || detail.status === 'releasing') && canMarkReleased"
             @positive-click="markReleased"
           >
             <template #trigger>
-              <NButton size="small" type="success">标记已发版</NButton>
+              <NButton round size="small" class="rd-btn-success">标记已发版</NButton>
             </template>
             确认该版本已完成发版？
           </NPopconfirm>
         </div>
-      </NCard>
+      </div>
 
-      <div class="w-260px flex-col shrink-0 gap-12px max-lg:w-full">
-        <NCard size="small" title="模板数据来源">
-          <div class="text-12px text-#64748b leading-20px">
+      <div class="rd-mail__side">
+        <div class="rd-mail-card">
+          <div class="rd-mail-card__title">模板数据来源</div>
+          <div class="rd-mail-card__desc">
             发版单字段：版本、日期/窗口、环境、交付类型、变更原因、关联编号、影响
             <br />
             交付物明细：Deliverable Items 逐行
@@ -337,22 +353,106 @@ async function markReleased() {
             <br />
             执行顺序：按推荐顺序排列
           </div>
-        </NCard>
-        <NCard size="small" :title="`关联操作手册（${detail.manuals.length}）`">
-          <div v-for="m in detail.manuals" :key="m.id" class="mb-6px flex-y-center justify-between gap-6px">
-            <NButton text type="primary" size="small" @click="emit('openManual', m.id)">{{ m.title }}</NButton>
-            <span class="shrink-0 text-12px text-#94a3b8">
-              {{ m.currentVersion }} · {{ dict.label('RELEASE_MANUAL_LANG', m.lang) }}
-            </span>
+        </div>
+        <div class="rd-mail-card">
+          <div class="rd-mail-card__title">关联操作手册（{{ detail.manuals.length }}）</div>
+          <div v-for="m in detail.manuals" :key="m.id" class="rd-manual-row">
+            <button type="button" class="rd-flow-link" @click="emit('openManual', m.id)">{{ m.title }}</button>
+            <span class="rd-manual-meta">{{ m.currentVersion }} · {{ dict.label('RELEASE_MANUAL_LANG', m.lang) }}</span>
           </div>
-          <div class="mt-6px text-12px text-#94a3b8">系统不直接发送邮件，由发布负责人复制后在邮件客户端发送。</div>
-        </NCard>
+          <div class="rd-mail-card__desc mt-6px">系统不直接发送邮件，由发布负责人复制后在邮件客户端发送。</div>
+        </div>
       </div>
     </div>
   </div>
 </template>
 
 <style scoped>
+.rd-mail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--rd-text, #1d1d1f);
+}
+.rd-mail__banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rd-mail__ok {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(52, 199, 89, 0.14);
+  color: #166534;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.rd-mail__spacer {
+  flex: 1;
+}
+.rd-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.055);
+}
+.rd-seg__btn {
+  height: 26px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--rd-text-2, #515155);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: inherit;
+}
+.rd-seg__btn.active {
+  background: var(--rd-surface, #fff);
+  color: var(--rd-text, #1d1d1f);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.rd-mail__body {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.rd-mail-card {
+  background: var(--rd-surface, #fff);
+  border: 1px solid var(--rd-border, rgba(0, 0, 0, 0.08));
+  border-radius: 12px;
+  padding: 14px 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+.rd-mail-card--main {
+  flex: 1 1 560px;
+  min-width: 0;
+}
+.rd-mail__side {
+  flex: 0 1 300px;
+  min-width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.rd-mail-card__title {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+.rd-mail-card__desc {
+  font-size: 12px;
+  color: var(--rd-text-2, #515155);
+  line-height: 1.8;
+}
 .pkg-bar {
   display: flex;
   align-items: center;
@@ -360,8 +460,27 @@ async function markReleased() {
   margin-bottom: 10px;
   padding: 6px 10px;
   font-size: 13px;
-  border-radius: 6px;
-  background: rgba(100, 108, 255, 0.08);
+  border-radius: 8px;
+  background: rgba(0, 102, 204, 0.1);
+}
+.pkg-bar__label {
+  flex: none;
+  color: var(--rd-text-2, #515155);
+}
+.pkg-bar__link {
+  min-width: 0;
+  color: var(--rd-accent-text, #0066cc);
+  text-decoration: underline;
+  word-break: break-all;
+}
+.pkg-bar__empty {
+  min-width: 0;
+  color: var(--rd-text-3, #636366);
+  word-break: break-all;
+}
+.pkg-bar__btn {
+  margin-left: auto;
+  flex: none;
 }
 .mail-head {
   display: grid;
@@ -370,26 +489,40 @@ async function markReleased() {
   align-items: center;
   font-size: 13px;
 }
+.mail-head__k {
+  color: var(--rd-text-2, #515155);
+}
+.mail-head__subject {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.mail-divider {
+  height: 1px;
+  margin: 10px 0;
+  background: var(--rd-border, rgba(0, 0, 0, 0.08));
+}
 .mail-text {
   margin: 0;
   padding: 12px;
   white-space: pre-wrap;
   word-break: break-word;
   font-size: 12px;
-  background: rgba(148, 163, 184, 0.1);
-  border-radius: 6px;
+  background: var(--rd-surface-2, #f5f5f7);
+  border-radius: 8px;
+  font-family: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, monospace;
 }
 .mail-html {
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  border-radius: 6px;
+  border: 1px solid var(--rd-border, rgba(0, 0, 0, 0.08));
+  border-radius: 8px;
   overflow: hidden;
   font-size: 13px;
 }
 .mail-banner {
   display: flex;
   justify-content: space-between;
+  gap: 8px;
   padding: 10px 14px;
-  background: #646cff;
+  background: #0066cc;
   color: #fff;
 }
 .mail-html-body {
@@ -397,5 +530,91 @@ async function markReleased() {
   overflow-x: auto;
   word-break: break-word;
   font-family: Arial, Helvetica, sans-serif;
+}
+.mail-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.mail-actions__spacer {
+  flex: 1;
+}
+.rd-btn-accent-ghost {
+  --n-text-color: #0066cc !important;
+  --n-border: 1px solid #0066cc !important;
+  --n-border-hover: 1px solid #0055b3 !important;
+  --n-border-pressed: 1px solid #004499 !important;
+  --n-border-focus: 1px solid #0055b3 !important;
+  --n-color: transparent !important;
+  --n-color-hover: rgba(0, 102, 204, 0.06) !important;
+  --n-color-pressed: rgba(0, 102, 204, 0.1) !important;
+  --n-color-focus: rgba(0, 102, 204, 0.06) !important;
+  font-weight: 600;
+}
+.rd-btn-success {
+  --n-color: rgba(52, 199, 89, 0.14) !important;
+  --n-color-hover: rgba(52, 199, 89, 0.2) !important;
+  --n-color-pressed: rgba(52, 199, 89, 0.24) !important;
+  --n-color-focus: rgba(52, 199, 89, 0.2) !important;
+  --n-text-color: #166534 !important;
+  --n-border: 0 !important;
+  --n-border-hover: 0 !important;
+  --n-border-pressed: 0 !important;
+  --n-border-focus: 0 !important;
+  font-weight: 600;
+}
+.rd-manual-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.rd-manual-meta {
+  flex: none;
+  font-size: 12px;
+  color: var(--rd-text-3, #636366);
+}
+.rd-flow-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--rd-accent-text, #0066cc);
+  font-size: 12.5px;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+}
+.mt-6px {
+  margin-top: 6px;
+}
+.font-600 {
+  font-weight: 600;
+}
+
+html.dark .rd-mail-card {
+  box-shadow: none;
+}
+html.dark .rd-mail__ok {
+  background: rgba(48, 209, 88, 0.18);
+  color: #5ce07e;
+}
+html.dark .rd-seg {
+  background: rgba(255, 255, 255, 0.08);
+}
+html.dark .rd-btn-accent-ghost {
+  --n-text-color: #4da3ff !important;
+  --n-border: 1px solid #4da3ff !important;
+}
+html.dark .rd-btn-success {
+  --n-text-color: #5ce07e !important;
+}
+@media (max-width: 1024px) {
+  .rd-mail__side {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
 }
 </style>

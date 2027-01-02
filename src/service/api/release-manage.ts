@@ -25,6 +25,8 @@ export function fetchAddKmsNamespace(data: {
   namespace: string;
   targetEnv: string;
   releaseId?: number;
+  cnDescription?: string;
+  enDescription?: string;
 }) {
   return request<Api.ReleaseManage.KmsNamespaceList & { namespace: string }>({
     url: `${APPLY}/addKmsNamespace`,

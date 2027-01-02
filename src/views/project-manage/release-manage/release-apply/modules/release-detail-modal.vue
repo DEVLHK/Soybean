@@ -10,16 +10,27 @@ import {
   fetchUpdateDeliverableExec
 } from '@/service/api/release-manage';
 import { useAuth } from '@/hooks/business/auth';
-import { RELEASE_PERMS, RELEASE_ROUTES, STATUS_TAG } from '../shared/constants';
+import { RELEASE_PERMS, RELEASE_ROUTES } from '../shared/constants';
 import type { ReleaseDict } from '../shared/constants';
 import { dbIdDisplay, dbInfoLines, nacosGroupDisplay } from '../shared/db-info';
+import DeliverableFilePreviewModal from './deliverable-file-preview-modal.vue';
 import PackageShareLinkModal from './package-share-link-modal.vue';
 import ReleaseFlowPanel from './release-flow-panel.vue';
 import ReleaseMailPanel from './release-mail-panel.vue';
 
 defineOptions({ name: 'ReleaseDetailModal' });
 
-const props = defineProps<{ releaseId: number | null; dict: ReleaseDict }>();
+const props = withDefaults(
+  defineProps<{
+    releaseId: number | null;
+    dict: ReleaseDict;
+    /** modal: 旧弹窗；panel: 分栏/抽屉内嵌 */
+    variant?: 'modal' | 'panel';
+    /** 抽屉内更紧凑的标题区 */
+    compact?: boolean;
+  }>(),
+  { variant: 'modal', compact: false }
+);
 const emit = defineEmits<{
   (e: 'edit', id: number): void;
   (e: 'submitReview', id: number): void;
@@ -28,6 +39,9 @@ const emit = defineEmits<{
 }>();
 const visible = defineModel<boolean>('visible', { default: false });
 const tab = defineModel<'info' | 'flow' | 'mail'>('tab', { default: 'info' });
+const isModal = computed(() => props.variant !== 'panel');
+/** panel 模式：有 releaseId 即加载；modal 模式：visible 为 true 时加载 */
+const active = computed(() => (isModal.value ? visible.value : props.releaseId != null));
 
 const router = useRouter();
 const message = useMessage();
@@ -39,6 +53,25 @@ const canExec = computed(() => hasAuth(RELEASE_PERMS.EXEC));
 const canMarkReleased = computed(() => hasAuth(RELEASE_PERMS.MARK_RELEASED));
 const canPkgShareLink = computed(() => hasAuth(RELEASE_PERMS.PKG_SHARE_LINK));
 const canMailTemplate = computed(() => hasAuth(RELEASE_PERMS.MAIL_TEMPLATE));
+
+/** 苹果风格状态胶囊（与列表 STATUS_PILL 一致） */
+const STATUS_PILL: Record<string, { text: string; bg: string }> = {
+  draft: { text: '#52525B', bg: 'rgba(113,113,122,0.12)' },
+  reviewing: { text: '#8F5000', bg: 'rgba(255,159,10,0.15)' },
+  approved: { text: '#005BB5', bg: 'rgba(0,122,255,0.12)' },
+  releasing: { text: '#5B21B6', bg: 'rgba(139,92,246,0.13)' },
+  rejected: { text: '#C41D1D', bg: 'rgba(255,59,48,0.12)' },
+  released: { text: '#166534', bg: 'rgba(52,199,89,0.14)' },
+  cancelled: { text: '#52525B', bg: 'rgba(113,113,122,0.12)' }
+};
+
+function statusPillStyle(status?: string | null) {
+  const tone = STATUS_PILL[status || ''] || STATUS_PILL.draft;
+  return {
+    color: tone.text,
+    background: tone.bg
+  };
+}
 
 const detail = ref<Api.ReleaseManage.ReleaseDetail | null>(null);
 const loading = ref(false);
@@ -53,13 +86,14 @@ async function load() {
 }
 
 watch(
-  () => [visible.value, props.releaseId] as const,
-  ([show]) => {
-    if (show) {
+  () => [active.value, props.releaseId] as const,
+  ([show, id]) => {
+    if (show && id != null) {
       detail.value = null;
       load();
     }
-  }
+  },
+  { immediate: true }
 );
 
 /** 已通过 / 发版中 / 已发版：开放甲方邮件模板 tab 与交付物执行跟踪 */
@@ -68,7 +102,7 @@ const unlocked = computed(() => ['approved', 'releasing', 'released'].includes(d
 /** 甲方邮件模板 tab 仅在已通过 / 发版中 / 已发版且有「邮件模板」按钮权限时展示；否则若停在 mail tab 则回退到申请信息 */
 const mailTabVisible = computed(() => unlocked.value && canMailTemplate.value);
 watch(
-  () => [visible.value, detail.value?.status, tab.value, canMailTemplate.value] as const,
+  () => [active.value, detail.value?.status, tab.value, canMailTemplate.value] as const,
   ([show]) => {
     if (show && detail.value && tab.value === 'mail' && !mailTabVisible.value) {
       tab.value = 'info';
@@ -82,9 +116,9 @@ const canMaximize = computed(() => hasAuth(RELEASE_PERMS.DETAIL_MAXIMIZE));
 const maximized = ref(true);
 const isMaximized = computed(() => maximized.value && canMaximize.value);
 watch(
-  [visible, () => props.releaseId],
+  [active, () => props.releaseId],
   () => {
-    if (visible.value) maximized.value = true;
+    if (isModal.value && active.value) maximized.value = true;
   },
   { flush: 'sync' }
 );
@@ -98,6 +132,7 @@ const modalStyle = computed(() =>
         maxHeight: '100vh',
         margin: '0',
         borderRadius: '0',
+        overflow: 'hidden',
         display: 'flex',
         flexDirection: 'column' as const
       }
@@ -105,6 +140,8 @@ const modalStyle = computed(() =>
         width: 'min(1770px, 96vw)',
         maxWidth: 'calc(100vw - 24px)',
         maxHeight: '92vh',
+        borderRadius: '16px',
+        overflow: 'hidden',
         display: 'flex',
         flexDirection: 'column' as const
       }
@@ -139,7 +176,7 @@ const pkgLinkMissing = computed(() => !(detail.value?.packageShareLink || '').tr
 const mailReady = computed(() => !pkgLinkMissing.value || !canPkgShareLink.value);
 
 function maybePromptPackageLink() {
-  if (!visible.value || !detail.value || tab.value !== 'mail' || !mailTabVisible.value) return;
+  if (!active.value || !detail.value || tab.value !== 'mail' || !mailTabVisible.value) return;
   if (pkgLinkMissing.value && canPkgShareLink.value && !pkgModalVisible.value) {
     pkgModalMode.value = 'first';
     pkgModalVisible.value = true;
@@ -147,11 +184,11 @@ function maybePromptPackageLink() {
 }
 
 watch(
-  () => [visible.value, detail.value?.id, detail.value?.status, tab.value] as const,
+  () => [active.value, detail.value?.id, detail.value?.status, tab.value] as const,
   () => maybePromptPackageLink()
 );
 
-watch(visible, show => {
+watch(active, show => {
   if (!show) pkgModalVisible.value = false;
 });
 
@@ -250,6 +287,25 @@ async function saveBlob(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
+const canPreviewFile = computed(() => hasAuth(RELEASE_PERMS.PREVIEW_DELIVERABLE_FILE));
+const previewVisible = ref(false);
+const previewFile = ref<Api.ReleaseManage.DeliverableFileRef | null>(null);
+
+function openFilePreview(f: Api.ReleaseManage.DeliverableFileRef) {
+  if (!canPreviewFile.value) return;
+  previewFile.value = f;
+  previewVisible.value = true;
+}
+
+function previewButton(f: Api.ReleaseManage.DeliverableFileRef) {
+  if (!canPreviewFile.value) return null;
+  return h(
+    NButton,
+    { text: true, size: 'tiny', type: 'primary', class: 'rd-download-link', onClick: () => openFilePreview(f) },
+    { default: () => '预览' }
+  );
+}
+
 async function downloadFile(f: Api.ReleaseManage.DeliverableFileRef) {
   const { data, error } = await fetchDownloadDeliverableFile(f.fileId);
   if (error || !data) return;
@@ -331,10 +387,11 @@ function renderDeliverableIdContent(r: Api.ReleaseManage.Deliverable) {
           h(NTag, { size: 'tiny', bordered: false, type: 'info' }, { default: () => 'K8S 文件' }),
           h(
             NButton,
-            { text: true, size: 'tiny', type: 'primary', onClick: () => downloadFile(f) },
+            { text: true, size: 'tiny', type: 'primary', class: 'rd-download-link', onClick: () => downloadFile(f) },
             { default: () => f.originalName }
           ),
-          f.fileSize ? h('span', { class: 'text-11px text-#94a3b8' }, fmtSize(f.fileSize)) : null
+          previewButton(f),
+          f.fileSize ? h('span', { class: 'text-11px rd-muted' }, fmtSize(f.fileSize)) : null
         ])
       )
     ]);
@@ -352,10 +409,11 @@ function renderDeliverableIdContent(r: Api.ReleaseManage.Deliverable) {
           ),
           h(
             NButton,
-            { text: true, size: 'tiny', type: 'primary', onClick: () => downloadFile(f) },
+            { text: true, size: 'tiny', type: 'primary', class: 'rd-download-link', onClick: () => downloadFile(f) },
             { default: () => f.originalName }
           ),
-          f.fileSize ? h('span', { class: 'text-11px text-#94a3b8' }, fmtSize(f.fileSize)) : null
+          previewButton(f),
+          f.fileSize ? h('span', { class: 'text-11px rd-muted' }, fmtSize(f.fileSize)) : null
         ])
       )
     );
@@ -366,9 +424,9 @@ function renderDeliverableIdContent(r: Api.ReleaseManage.Deliverable) {
 /** 详情页 Mobile App 下载地址：仅 http(s) 显示为可点击短链接，悬停显示完整内容 */
 function renderMobileDownload(platform: 'iOS' | 'Android', url?: string) {
   const v = (url || '').trim();
-  const label = () => h('span', { class: 'shrink-0 text-#64748b' }, platform === 'iOS' ? 'iOS：' : 'Android：');
+  const label = () => h('span', { class: 'shrink-0 rd-muted' }, platform === 'iOS' ? 'iOS：' : 'Android：');
   if (!v) {
-    return h('div', { class: 'flex items-start gap-4px' }, [label(), h('span', { class: 'text-#94a3b8' }, '未填写')]);
+    return h('div', { class: 'flex items-start gap-4px' }, [label(), h('span', { class: 'rd-muted' }, '未填写')]);
   }
   let clickable = false;
   if (/^https?:\/\/\S+$/i.test(v)) {
@@ -546,225 +604,652 @@ function aggregateDetailIds(field: 'relatedReqIds' | 'relatedBugIds') {
   });
   return out;
 }
+
+/** 基本信息「关联需求编号」回退旧 refIds 时，去掉「缺陷:」前缀，只保留编号 */
+function legacyReqIdsText(refIds?: string | null) {
+  const raw = (refIds || '').trim();
+  if (!raw) return '—';
+  const req = raw.match(/需求\s*[:：]\s*([^；;]+)/);
+  if (req) return req[1].trim() || '—';
+  const bug = raw.match(/缺陷\s*[:：]\s*([^；;]+)/);
+  if (bug) return bug[1].trim() || '—';
+  return raw.replace(/^缺陷\s*[:：]\s*/, '') || '—';
+}
+
 const detailReqIds = computed(() => detail.value?.aggregatedReqIds ?? aggregateDetailIds('relatedReqIds'));
 const detailBugIds = computed(() => detail.value?.aggregatedBugIds ?? aggregateDetailIds('relatedBugIds'));
 </script>
 
 <template>
-  <NModal
-    v-model:show="visible"
-    preset="card"
-    class="release-detail-modal"
-    :class="{ 'release-detail-modal--maximized': isMaximized }"
-    :style="modalStyle"
-    :content-style="{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden' }"
-  >
-    <template #header-extra>
-      <NTooltip v-if="canMaximize" trigger="hover" placement="bottom">
-        <template #trigger>
-          <NButton
-            quaternary
-            circle
-            size="small"
-            class="release-detail-maximize"
-            :aria-label="isMaximized ? '还原' : '放大'"
-            :aria-pressed="isMaximized"
-            @click="maximized = !maximized"
-          >
-            <template #icon>
-              <icon-gridicons-fullscreen-exit v-if="isMaximized" />
-              <icon-gridicons-fullscreen v-else />
-            </template>
-          </NButton>
-        </template>
-        {{ isMaximized ? '还原' : '放大' }}
-      </NTooltip>
-    </template>
-    <template #header>
-      <div v-if="detail" class="flex-y-center flex-wrap gap-8px">
-        <span>{{ detail.reqNo }}</span>
-        <span class="text-13px font-400 text-#64748b">{{ detail.projectId }} · {{ detail.targetEnv }}</span>
-        <NTag size="small" :type="STATUS_TAG[detail.status]">{{ dict.label('RELEASE_STATUS', detail.status) }}</NTag>
-        <div class="flex-1" />
-        <template v-if="editable">
-          <NButton v-if="canEdit" size="small" @click="emit('edit', detail.id)">
+  <div class="release-detail-root release-detail-apple" :class="{ 'is-panel': !isModal }">
+    <NModal
+      v-if="isModal"
+      v-model:show="visible"
+      preset="card"
+      class="release-detail-modal"
+      :class="{ 'release-detail-modal--maximized': isMaximized }"
+      :style="modalStyle"
+      :mask-closable="false"
+      :content-style="{
+        flex: 1,
+        minHeight: 0,
+        overflowY: 'auto',
+        overflowX: 'hidden',
+        background: 'var(--rd-canvas, #f5f5f7)'
+      }"
+    >
+      <template #header-extra>
+        <NTooltip v-if="canMaximize" trigger="hover" placement="bottom">
+          <template #trigger>
+            <NButton
+              quaternary
+              circle
+              size="small"
+              class="release-detail-maximize"
+              :aria-label="isMaximized ? '还原' : '放大'"
+              :aria-pressed="isMaximized"
+              @click="maximized = !maximized"
+            >
+              <template #icon>
+                <icon-gridicons-fullscreen-exit v-if="isMaximized" />
+                <icon-gridicons-fullscreen v-else />
+              </template>
+            </NButton>
+          </template>
+          {{ isMaximized ? '还原' : '放大' }}
+        </NTooltip>
+      </template>
+      <template #header>
+        <div v-if="detail" class="rd-header">
+          <span class="rd-header__req">{{ detail.reqNo }}</span>
+          <span class="rd-header__meta">{{ detail.projectId }} · {{ detail.targetEnv }}</span>
+          <span class="rd-status-pill" :style="statusPillStyle(detail.status)">
+            <span class="rd-status-pill__dot" :style="{ background: statusPillStyle(detail.status).color }" />
+            {{ dict.label('RELEASE_STATUS', detail.status) }}
+          </span>
+          <div class="rd-header__spacer" />
+          <template v-if="editable">
+            <NButton v-if="canEdit" round size="small" class="rd-btn-secondary" @click="emit('edit', detail.id)">
+              {{ detail.status === 'rejected' ? '修改基本信息' : '编辑基本信息' }}
+            </NButton>
+            <NButton
+              v-if="canDeliverable"
+              round
+              size="small"
+              class="rd-btn-secondary"
+              @click="emit('editDeliverables', detail.id)"
+            >
+              编辑交付物
+            </NButton>
+            <NButton v-if="canSubmit" round size="small" type="primary" @click="emit('submitReview', detail.id)">
+              提交审批
+            </NButton>
+          </template>
+        </div>
+        <span v-else>发版申请详情</span>
+      </template>
+
+      <NSpin :show="loading">
+        <NTabs v-if="detail" v-model:value="tab" type="line" animated class="rd-tabs">
+          <NTabPane name="info" tab="申请信息">
+            <div class="grid grid-cols-1 gap-12px lg:grid-cols-2">
+              <NCard size="small" class="rd-card" title="基本信息（Release Register）">
+                <div class="kv">
+                  <span class="k">交付类型</span>
+                  <NSpace :size="4">
+                    <NTag v-for="t in detail.deliverableTypes" :key="t" size="small" type="info" :bordered="false">
+                      {{ dict.label('RELEASE_DELIVERABLE_TYPE', t) }}
+                    </NTag>
+                  </NSpace>
+                </div>
+                <div v-for="[k, v] in baseInfo" :key="k" class="kv">
+                  <span class="k">{{ k }}</span>
+                  <span class="v">{{ v || '—' }}</span>
+                </div>
+                <div class="kv">
+                  <span class="k">关联需求编号</span>
+                  <NSpace :size="4">
+                    <NTag v-for="id in detailReqIds" :key="id" size="small" type="info" :bordered="false">
+                      {{ id }}
+                    </NTag>
+                    <span v-if="!detailReqIds.length" class="v">{{ legacyReqIdsText(detail.refIds) }}</span>
+                  </NSpace>
+                </div>
+                <div class="kv">
+                  <span class="k">关联缺陷号</span>
+                  <NSpace :size="4">
+                    <NTag v-for="id in detailBugIds" :key="id" size="small" type="error" :bordered="false">
+                      {{ id }}
+                    </NTag>
+                    <span v-if="!detailBugIds.length" class="v">
+                      {{ detailReqIds.length ? '—' : detail.refIds || '—' }}
+                    </span>
+                  </NSpace>
+                </div>
+              </NCard>
+              <NCard size="small" class="rd-card" title="发版申请要素（手册 CH00 前置条件）">
+                <div v-for="[k, v] in riskInfo" :key="k" class="kv">
+                  <span class="k">{{ k }}</span>
+                  <span class="v">{{ v || '—' }}</span>
+                </div>
+                <div class="kv">
+                  <span class="k">关联操作手册</span>
+                  <NSpace :size="4">
+                    <NTag
+                      v-for="m in detail.manuals"
+                      :key="m.id"
+                      size="small"
+                      type="primary"
+                      class="cursor-pointer"
+                      @click="openManual(m.id)"
+                    >
+                      {{ m.title }} {{ m.currentVersion }} ↗
+                    </NTag>
+                    <span v-if="!detail.manuals.length">—</span>
+                  </NSpace>
+                </div>
+              </NCard>
+            </div>
+
+            <NCard size="small" class="mt-12px release-detail-deliverables-card rd-card">
+              <div class="mb-8px flex-y-center flex-wrap gap-10px">
+                <span class="text-14px font-600">交付物明细（Deliverable Items）</span>
+                <div class="flex-1" />
+                <span class="text-12px rd-muted">完成进度</span>
+                <NProgress
+                  type="line"
+                  :percentage="detail.progress.percent"
+                  :show-indicator="false"
+                  class="!w-160px rd-progress"
+                  :rail-style="{ background: 'var(--rd-surface-2, #f5f5f7)' }"
+                  color="#0066CC"
+                />
+                <span class="text-12px">{{ detail.progress.done }}/{{ detail.progress.total }} 已完成</span>
+                <span class="text-12px rd-muted">
+                  Completed：{{ detail.progress.completed }}
+                  <template v-if="detail.progress.rolledBack">· 已回滚：{{ detail.progress.rolledBack }}</template>
+                </span>
+              </div>
+              <div class="mb-8px text-12px rd-muted">
+                {{
+                  trackable
+                    ? '可直接在每行更新甲方执行状态并勾选完成，进度汇总实时更新。'
+                    : unlocked
+                      ? '当前账号没有执行跟踪权限。'
+                      : '执行状态与完成勾选在申请审核通过后开放维护。'
+                }}
+              </div>
+              <NDataTable
+                class="release-detail-deliverables"
+                :columns="columns"
+                :data="detail.deliverables"
+                :row-key="rowKey"
+                size="small"
+                :scroll-x="deliverableScrollX"
+                :style="{ '--release-detail-scroll-x': deliverableScrollX + 'px' }"
+                :max-height="isMaximized ? 'calc(100vh - 180px)' : '55vh'"
+                :scrollbar-props="deliverableScrollbarProps"
+                :theme-overrides="deliverableTableTheme"
+              />
+            </NCard>
+          </NTabPane>
+
+          <NTabPane name="flow" tab="审批流程">
+            <ReleaseFlowPanel
+              :detail="detail"
+              :dict="dict"
+              @changed="refresh"
+              @open-mail="tab = 'mail'"
+              @open-workflow="openWorkflow"
+            />
+          </NTabPane>
+
+          <NTabPane v-if="mailTabVisible" name="mail" tab="甲方邮件模板">
+            <ReleaseMailPanel
+              v-if="unlocked && mailReady"
+              :detail="detail"
+              :dict="dict"
+              :can-mark-released="canMarkReleased"
+              :can-pkg-share-link="canPkgShareLink"
+              @changed="refresh"
+              @open-manual="openManual"
+              @edit-package-link="openPackageLinkEdit"
+            />
+            <NAlert v-else-if="unlocked" type="info" :show-icon="false">
+              请先填写共享给银行的资源包地址，保存后生成邮件模板。
+            </NAlert>
+          </NTabPane>
+        </NTabs>
+        <div v-else class="h-200px" />
+      </NSpin>
+      <DeliverableFilePreviewModal v-model:visible="previewVisible" :file="previewFile" />
+      <PackageShareLinkModal
+        v-model:visible="pkgModalVisible"
+        :release-id="detail?.id ?? null"
+        :req-no="detail?.reqNo"
+        :current="detail?.packageShareLink"
+        :mode="pkgModalMode"
+        @saved="onPackageLinkSaved"
+        @cancel="onPackageLinkCancel"
+      />
+    </NModal>
+
+    <div v-else class="release-detail-panel" :class="{ 'release-detail-panel--compact': compact }">
+      <div v-if="detail && !compact" class="release-detail-panel__head">
+        <div class="rd-header rd-header--panel">
+          <span class="rd-header__req">{{ detail.reqNo }}</span>
+          <span class="rd-status-pill" :style="statusPillStyle(detail.status)">
+            <span class="rd-status-pill__dot" :style="{ background: statusPillStyle(detail.status).color }" />
+            {{ dict.label('RELEASE_STATUS', detail.status) }}
+          </span>
+          <span class="rd-env-pill">{{ dict.label('RELEASE_ENV', detail.targetEnv) }}</span>
+        </div>
+        <div class="release-detail-panel__types">
+          {{ (detail.deliverableTypes || []).map(t => dict.label('RELEASE_DELIVERABLE_TYPE', t)).join(' / ') || '—' }}
+        </div>
+        <div v-if="editable" class="rd-panel-actions">
+          <NButton v-if="canEdit" round size="small" class="rd-btn-secondary" @click="emit('edit', detail.id)">
             {{ detail.status === 'rejected' ? '修改基本信息' : '编辑基本信息' }}
           </NButton>
-          <NButton v-if="canDeliverable" size="small" @click="emit('editDeliverables', detail.id)">编辑交付物</NButton>
-          <NButton v-if="canSubmit" size="small" type="primary" @click="emit('submitReview', detail.id)">
+          <NButton
+            v-if="canDeliverable"
+            round
+            size="small"
+            class="rd-btn-secondary"
+            @click="emit('editDeliverables', detail.id)"
+          >
+            编辑交付物
+          </NButton>
+          <NButton v-if="canSubmit" round size="small" type="primary" @click="emit('submitReview', detail.id)">
             提交审批
           </NButton>
-        </template>
+        </div>
       </div>
-      <span v-else>发版申请详情</span>
-    </template>
+      <div class="release-detail-panel__body">
+        <NSpin :show="loading">
+          <NTabs v-if="detail" v-model:value="tab" type="line" animated class="rd-tabs">
+            <NTabPane name="info" tab="申请信息">
+              <div class="grid grid-cols-1 gap-12px lg:grid-cols-2">
+                <NCard size="small" class="rd-card" title="基本信息（Release Register）">
+                  <div class="kv">
+                    <span class="k">交付类型</span>
+                    <NSpace :size="4">
+                      <NTag v-for="t in detail.deliverableTypes" :key="t" size="small" type="info" :bordered="false">
+                        {{ dict.label('RELEASE_DELIVERABLE_TYPE', t) }}
+                      </NTag>
+                    </NSpace>
+                  </div>
+                  <div v-for="[k, v] in baseInfo" :key="k" class="kv">
+                    <span class="k">{{ k }}</span>
+                    <span class="v">{{ v || '—' }}</span>
+                  </div>
+                  <div class="kv">
+                    <span class="k">关联需求编号</span>
+                    <NSpace :size="4">
+                      <NTag v-for="id in detailReqIds" :key="id" size="small" type="info" :bordered="false">
+                        {{ id }}
+                      </NTag>
+                      <span v-if="!detailReqIds.length" class="v">{{ legacyReqIdsText(detail.refIds) }}</span>
+                    </NSpace>
+                  </div>
+                  <div class="kv">
+                    <span class="k">关联缺陷号</span>
+                    <NSpace :size="4">
+                      <NTag v-for="id in detailBugIds" :key="id" size="small" type="error" :bordered="false">
+                        {{ id }}
+                      </NTag>
+                      <span v-if="!detailBugIds.length" class="v">
+                        {{ detailReqIds.length ? '—' : detail.refIds || '—' }}
+                      </span>
+                    </NSpace>
+                  </div>
+                </NCard>
+                <NCard size="small" class="rd-card" title="发版申请要素（手册 CH00 前置条件）">
+                  <div v-for="[k, v] in riskInfo" :key="k" class="kv">
+                    <span class="k">{{ k }}</span>
+                    <span class="v">{{ v || '—' }}</span>
+                  </div>
+                  <div class="kv">
+                    <span class="k">关联操作手册</span>
+                    <NSpace :size="4">
+                      <NTag
+                        v-for="m in detail.manuals"
+                        :key="m.id"
+                        size="small"
+                        type="primary"
+                        class="cursor-pointer"
+                        @click="openManual(m.id)"
+                      >
+                        {{ m.title }} {{ m.currentVersion }} ↗
+                      </NTag>
+                      <span v-if="!detail.manuals.length">—</span>
+                    </NSpace>
+                  </div>
+                </NCard>
+              </div>
 
-    <NSpin :show="loading">
-      <NTabs v-if="detail" v-model:value="tab" type="line" animated>
-        <NTabPane name="info" tab="申请信息">
-          <div class="grid grid-cols-1 gap-12px lg:grid-cols-2">
-            <NCard size="small" title="基本信息（Release Register）">
-              <div class="kv">
-                <span class="k">交付类型</span>
-                <NSpace :size="4">
-                  <NTag v-for="t in detail.deliverableTypes" :key="t" size="small" type="info" :bordered="false">
-                    {{ dict.label('RELEASE_DELIVERABLE_TYPE', t) }}
-                  </NTag>
-                </NSpace>
-              </div>
-              <div v-for="[k, v] in baseInfo" :key="k" class="kv">
-                <span class="k">{{ k }}</span>
-                <span class="v">{{ v || '—' }}</span>
-              </div>
-              <div class="kv">
-                <span class="k">关联需求编号</span>
-                <NSpace :size="4">
-                  <NTag v-for="id in detailReqIds" :key="id" size="small" type="info" :bordered="false">{{ id }}</NTag>
-                  <span v-if="!detailReqIds.length" class="v">{{ detail.refIds || '—' }}</span>
-                </NSpace>
-              </div>
-              <div class="kv">
-                <span class="k">关联缺陷号</span>
-                <NSpace :size="4">
-                  <NTag v-for="id in detailBugIds" :key="id" size="small" type="error" :bordered="false">{{ id }}</NTag>
-                  <span v-if="!detailBugIds.length" class="v">
-                    {{ detailReqIds.length ? '—' : detail.refIds || '—' }}
+              <NCard size="small" class="mt-12px release-detail-deliverables-card rd-card">
+                <div class="mb-8px flex-y-center flex-wrap gap-10px">
+                  <span class="text-14px font-600">交付物明细（Deliverable Items）</span>
+                  <div class="flex-1" />
+                  <span class="text-12px rd-muted">完成进度</span>
+                  <NProgress
+                    type="line"
+                    :percentage="detail.progress.percent"
+                    :show-indicator="false"
+                    class="!w-160px rd-progress"
+                    :rail-style="{ background: 'var(--rd-surface-2, #f5f5f7)' }"
+                    color="#0066CC"
+                  />
+                  <span class="text-12px">{{ detail.progress.done }}/{{ detail.progress.total }} 已完成</span>
+                  <span class="text-12px rd-muted">
+                    Completed：{{ detail.progress.completed }}
+                    <template v-if="detail.progress.rolledBack">· 已回滚：{{ detail.progress.rolledBack }}</template>
                   </span>
-                </NSpace>
-              </div>
-            </NCard>
-            <NCard size="small" title="发版申请要素（手册 CH00 前置条件）">
-              <div v-for="[k, v] in riskInfo" :key="k" class="kv">
-                <span class="k">{{ k }}</span>
-                <span class="v">{{ v || '—' }}</span>
-              </div>
-              <div class="kv">
-                <span class="k">关联操作手册</span>
-                <NSpace :size="4">
-                  <NTag
-                    v-for="m in detail.manuals"
-                    :key="m.id"
-                    size="small"
-                    type="primary"
-                    class="cursor-pointer"
-                    @click="openManual(m.id)"
-                  >
-                    {{ m.title }} {{ m.currentVersion }} ↗
-                  </NTag>
-                  <span v-if="!detail.manuals.length">—</span>
-                </NSpace>
-              </div>
-            </NCard>
-          </div>
+                </div>
+                <div class="mb-8px text-12px rd-muted">
+                  {{
+                    trackable
+                      ? '可直接在每行更新甲方执行状态并勾选完成，进度汇总实时更新。'
+                      : unlocked
+                        ? '当前账号没有执行跟踪权限。'
+                        : '执行状态与完成勾选在申请审核通过后开放维护。'
+                  }}
+                </div>
+                <NDataTable
+                  class="release-detail-deliverables"
+                  :columns="columns"
+                  :data="detail.deliverables"
+                  :row-key="rowKey"
+                  size="small"
+                  :scroll-x="deliverableScrollX"
+                  :style="{ '--release-detail-scroll-x': deliverableScrollX + 'px' }"
+                  :max-height="isMaximized ? 'calc(100vh - 180px)' : '55vh'"
+                  :scrollbar-props="deliverableScrollbarProps"
+                  :theme-overrides="deliverableTableTheme"
+                />
+              </NCard>
+            </NTabPane>
 
-          <NCard size="small" class="mt-12px release-detail-deliverables-card">
-            <div class="mb-8px flex-y-center flex-wrap gap-10px">
-              <span class="text-14px font-600">交付物明细（Deliverable Items）</span>
-              <div class="flex-1" />
-              <span class="text-12px text-#64748b">完成进度</span>
-              <NProgress type="line" :percentage="detail.progress.percent" :show-indicator="false" class="!w-160px" />
-              <span class="text-12px">{{ detail.progress.done }}/{{ detail.progress.total }} 已完成</span>
-              <span class="text-12px text-#94a3b8">
-                Completed：{{ detail.progress.completed }}
-                <template v-if="detail.progress.rolledBack">· 已回滚：{{ detail.progress.rolledBack }}</template>
-              </span>
-            </div>
-            <div class="mb-8px text-12px text-#94a3b8">
-              {{
-                trackable
-                  ? '可直接在每行更新甲方执行状态并勾选完成，进度汇总实时更新。'
-                  : unlocked
-                    ? '当前账号没有执行跟踪权限。'
-                    : '执行状态与完成勾选在申请审核通过后开放维护。'
-              }}
-            </div>
-            <NDataTable
-              class="release-detail-deliverables"
-              :columns="columns"
-              :data="detail.deliverables"
-              :row-key="rowKey"
-              size="small"
-              :scroll-x="deliverableScrollX"
-              :style="{ '--release-detail-scroll-x': deliverableScrollX + 'px' }"
-              :max-height="isMaximized ? 'calc(100vh - 180px)' : '55vh'"
-              :scrollbar-props="deliverableScrollbarProps"
-              :theme-overrides="deliverableTableTheme"
-            />
-          </NCard>
-        </NTabPane>
+            <NTabPane name="flow" tab="审批流程">
+              <ReleaseFlowPanel
+                :detail="detail"
+                :dict="dict"
+                @changed="refresh"
+                @open-mail="tab = 'mail'"
+                @open-workflow="openWorkflow"
+              />
+            </NTabPane>
 
-        <NTabPane name="flow" tab="审批流程">
-          <ReleaseFlowPanel
-            :detail="detail"
-            :dict="dict"
-            @changed="refresh"
-            @open-mail="tab = 'mail'"
-            @open-workflow="openWorkflow"
-          />
-        </NTabPane>
-
-        <NTabPane v-if="mailTabVisible" name="mail" tab="甲方邮件模板">
-          <ReleaseMailPanel
-            v-if="unlocked && mailReady"
-            :detail="detail"
-            :dict="dict"
-            :can-mark-released="canMarkReleased"
-            :can-pkg-share-link="canPkgShareLink"
-            @changed="refresh"
-            @open-manual="openManual"
-            @edit-package-link="openPackageLinkEdit"
-          />
-          <NAlert v-else-if="unlocked" type="info" :show-icon="false">
-            请先填写共享给银行的资源包地址，保存后生成邮件模板。
-          </NAlert>
-        </NTabPane>
-      </NTabs>
-      <div v-else class="h-200px" />
-    </NSpin>
-    <PackageShareLinkModal
-      v-model:visible="pkgModalVisible"
-      :release-id="detail?.id ?? null"
-      :req-no="detail?.reqNo"
-      :current="detail?.packageShareLink"
-      :mode="pkgModalMode"
-      @saved="onPackageLinkSaved"
-      @cancel="onPackageLinkCancel"
-    />
-  </NModal>
+            <NTabPane v-if="mailTabVisible" name="mail" tab="甲方邮件模板">
+              <ReleaseMailPanel
+                v-if="unlocked && mailReady"
+                :detail="detail"
+                :dict="dict"
+                :can-mark-released="canMarkReleased"
+                :can-pkg-share-link="canPkgShareLink"
+                @changed="refresh"
+                @open-manual="openManual"
+                @edit-package-link="openPackageLinkEdit"
+              />
+              <NAlert v-else-if="unlocked" type="info" :show-icon="false">
+                请先填写共享给银行的资源包地址，保存后生成邮件模板。
+              </NAlert>
+            </NTabPane>
+          </NTabs>
+          <div v-else class="h-200px" />
+        </NSpin>
+        <PackageShareLinkModal
+          v-model:visible="pkgModalVisible"
+          :release-id="detail?.id ?? null"
+          :req-no="detail?.reqNo"
+          :current="detail?.packageShareLink"
+          :mode="pkgModalMode"
+          @saved="onPackageLinkSaved"
+          @cancel="onPackageLinkCancel"
+        />
+      </div>
+    </div>
+  </div>
 </template>
 
 <style scoped>
+.rd-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+  padding-right: 4px;
+}
+
+.rd-header--panel {
+  margin-bottom: 6px;
+}
+
+.rd-header__req {
+  font-family: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  color: var(--rd-text, #1d1d1f);
+}
+
+.rd-header__meta {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--rd-text-2, #515155);
+}
+
+.rd-header__spacer {
+  flex: 1 1 auto;
+  min-width: 8px;
+}
+
+.rd-status-pill,
+.rd-env-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.rd-env-pill {
+  color: var(--rd-text-2, #515155);
+  background: rgba(113, 113, 122, 0.12);
+}
+
+.rd-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.rd-muted {
+  color: var(--rd-text-3, #636366);
+}
+
 .kv {
   display: grid;
   grid-template-columns: 120px minmax(0, 1fr);
   gap: 8px;
-  padding: 5px 0;
+  padding: 6px 0;
   font-size: 13px;
+  border-bottom: 1px solid var(--rd-border, rgba(0, 0, 0, 0.08));
 }
+
+.kv:last-child {
+  border-bottom: 0;
+}
+
 .k {
-  color: #64748b;
+  color: var(--rd-text-3, #636366);
+  font-weight: 500;
 }
+
 .v {
+  color: var(--rd-text, #1d1d1f);
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.release-detail-root.is-panel {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--rd-canvas, #f5f5f7);
+  border-radius: 12px;
+}
+
+.release-detail-root.is-panel .release-detail-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.release-detail-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  background: var(--rd-canvas, #f5f5f7);
+}
+
+.release-detail-panel__head {
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--rd-border, rgba(0, 0, 0, 0.08));
+  flex-shrink: 0;
+  background: var(--rd-surface, #ffffff);
+}
+
+.release-detail-panel__types {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--rd-text-2, #515155);
+  word-break: break-word;
+}
+
+.release-detail-panel__body {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  padding: 12px 14px 18px;
+  background: var(--rd-canvas, #f5f5f7);
+}
+
+.release-detail-panel--compact .release-detail-panel__body {
+  padding-top: 8px;
 }
 </style>
 
 <style>
-/* 仅作用于发版详情窗口（弹窗会传送到 body） */
-.release-detail-modal.release-detail-modal--maximized.n-card {
+.release-detail-apple {
+  --rd-canvas: #f5f5f7;
+  --rd-surface: #ffffff;
+  --rd-text: #1d1d1f;
+  --rd-text-2: #515155;
+  --rd-text-3: #636366;
+  --rd-border: rgba(0, 0, 0, 0.08);
+  --rd-border-strong: rgba(0, 0, 0, 0.14);
+  --rd-accent: #0066cc;
+  --rd-accent-soft: rgba(0, 102, 204, 0.1);
+  --rd-accent-text: #0066cc;
+  --rd-surface-2: #f5f5f7;
+}
+
+html.dark .release-detail-apple {
+  --rd-canvas: #1c1c1e;
+  --rd-surface: #242426;
+  --rd-text: #f5f5f7;
+  --rd-text-2: #aeaeb2;
+  --rd-text-3: #98989d;
+  --rd-border: rgba(255, 255, 255, 0.1);
+  --rd-border-strong: rgba(255, 255, 255, 0.16);
+  --rd-accent: #0066cc;
+  --rd-accent-soft: rgba(10, 132, 255, 0.18);
+  --rd-accent-text: #4da3ff;
+  --rd-surface-2: #2c2c2e;
+}
+
+.release-detail-modal {
+  --rd-canvas: #f5f5f7;
+  --rd-surface: #ffffff;
+  --rd-text: #1d1d1f;
+  --rd-text-2: #515155;
+  --rd-text-3: #636366;
+  --rd-border: rgba(0, 0, 0, 0.08);
+  --rd-border-strong: rgba(0, 0, 0, 0.14);
+  --rd-accent: #0066cc;
+  --rd-accent-soft: rgba(0, 102, 204, 0.1);
+  --rd-accent-text: #0066cc;
+  --rd-surface-2: #f5f5f7;
+}
+
+html.dark .release-detail-modal {
+  --rd-canvas: #1c1c1e;
+  --rd-surface: #242426;
+  --rd-text: #f5f5f7;
+  --rd-text-2: #aeaeb2;
+  --rd-text-3: #98989d;
+  --rd-border: rgba(255, 255, 255, 0.1);
+  --rd-border-strong: rgba(255, 255, 255, 0.16);
+  --rd-accent: #0066cc;
+  --rd-accent-soft: rgba(10, 132, 255, 0.18);
+  --rd-accent-text: #4da3ff;
+  --rd-surface-2: #2c2c2e;
+}
+
+.release-detail-modal.n-card,
+.release-detail-modal {
+  background: var(--rd-canvas) !important;
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.18),
+    0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+
+.release-detail-modal.release-detail-modal--maximized.n-card,
+.release-detail-modal.release-detail-modal--maximized {
   border-radius: 0 !important;
+  box-shadow: none;
+}
+
+.release-detail-modal:not(.release-detail-modal--maximized).n-card,
+.release-detail-modal:not(.release-detail-modal--maximized) {
+  border-radius: 16px !important;
+  overflow: hidden;
 }
 
 .release-detail-modal > .n-card-header {
   flex-shrink: 0;
+  padding: 14px 20px !important;
+  background: var(--rd-surface) !important;
+  border-bottom: 1px solid var(--rd-border);
+}
+
+.release-detail-modal:not(.release-detail-modal--maximized) > .n-card-header {
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
 }
 
 .release-detail-modal > .n-card-header > .n-card-header__extra {
   margin-right: 8px;
 }
 
+.release-detail-modal > .n-card-header .rd-header__req {
+  color: var(--rd-text);
+}
+
 .release-detail-modal > .n-card-content {
+  background: var(--rd-canvas) !important;
+  padding: 12px 16px 18px !important;
   scrollbar-width: auto;
   scrollbar-color: auto;
 }
@@ -785,6 +1270,169 @@ const detailBugIds = computed(() => detail.value?.aggregatedBugIds ?? aggregateD
 
 .release-detail-modal > .n-card-content::-webkit-scrollbar-thumb:hover {
   background: rgba(100, 116, 139, 0.95);
+}
+
+.release-detail-modal .rd-status-pill,
+.release-detail-apple .rd-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.release-detail-modal .rd-status-pill__dot,
+.release-detail-apple .rd-status-pill__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+.release-detail-modal .rd-btn-secondary,
+.release-detail-apple .rd-btn-secondary {
+  --n-color: var(--rd-surface, #fff) !important;
+  --n-color-hover: rgba(0, 0, 0, 0.03) !important;
+  --n-color-pressed: rgba(0, 0, 0, 0.06) !important;
+  --n-color-focus: rgba(0, 0, 0, 0.03) !important;
+  --n-text-color: var(--rd-text, #1d1d1f) !important;
+  --n-border: 1px solid var(--rd-border-strong, rgba(0, 0, 0, 0.14)) !important;
+  --n-border-hover: 1px solid var(--rd-border-strong, rgba(0, 0, 0, 0.14)) !important;
+  --n-border-pressed: 1px solid var(--rd-border-strong, rgba(0, 0, 0, 0.14)) !important;
+  --n-border-focus: 1px solid var(--rd-border-strong, rgba(0, 0, 0, 0.14)) !important;
+  font-weight: 600;
+}
+.release-detail-modal .rd-progress .n-progress-graph-line-fill,
+.release-detail-apple .rd-progress .n-progress-graph-line-fill {
+  background: #0066cc !important;
+}
+
+.release-detail-modal .rd-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+}
+
+.release-detail-modal .rd-header__req {
+  font-family: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.release-detail-modal .rd-header__meta {
+  font-size: 13px;
+  color: var(--rd-text-2);
+}
+
+.release-detail-modal .rd-header__spacer {
+  flex: 1 1 auto;
+  min-width: 8px;
+}
+
+.release-detail-modal .n-button--primary-type:not(.n-button--text-type) {
+  --n-color: #0066cc !important;
+  --n-color-hover: #0055b3 !important;
+  --n-color-pressed: #004499 !important;
+  --n-color-focus: #0066cc !important;
+}
+.release-detail-modal .n-button--text-type,
+.release-detail-apple .n-button--text-type {
+  --n-color: transparent !important;
+  --n-color-hover: transparent !important;
+  --n-color-pressed: transparent !important;
+  --n-color-focus: transparent !important;
+  background: transparent !important;
+}
+
+.release-detail-modal .rd-card.n-card,
+.release-detail-apple .rd-card.n-card {
+  background: var(--rd-surface) !important;
+  border: 1px solid var(--rd-border) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.release-detail-modal .rd-card > .n-card-header,
+.release-detail-apple .rd-card > .n-card-header {
+  padding: 12px 14px 0 !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  color: var(--rd-text) !important;
+}
+
+.release-detail-modal .rd-card > .n-card-content,
+.release-detail-apple .rd-card > .n-card-content,
+.release-detail-modal .rd-card .n-card__content,
+.release-detail-apple .rd-card .n-card__content {
+  padding: 8px 14px 12px !important;
+}
+
+.release-detail-modal .rd-tabs > .n-tabs-nav,
+.release-detail-apple .rd-tabs > .n-tabs-nav {
+  margin-bottom: 12px;
+}
+
+.release-detail-modal .rd-tabs .n-tabs-tab,
+.release-detail-apple .rd-tabs .n-tabs-tab {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--rd-text-2) !important;
+}
+
+.release-detail-modal .rd-tabs .n-tabs-tab--active,
+.release-detail-apple .rd-tabs .n-tabs-tab--active {
+  color: var(--rd-accent) !important;
+}
+
+.release-detail-modal .rd-tabs .n-tabs-bar,
+.release-detail-apple .rd-tabs .n-tabs-bar {
+  background-color: var(--rd-accent) !important;
+}
+
+.release-detail-modal .kv,
+.release-detail-apple .kv {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 8px;
+  padding: 6px 0;
+  font-size: 13px;
+  border-bottom: 1px solid var(--rd-border);
+}
+
+.release-detail-modal .kv:last-child,
+.release-detail-apple .kv:last-child {
+  border-bottom: 0;
+}
+
+.release-detail-modal .k,
+.release-detail-apple .k {
+  color: var(--rd-text-3);
+  font-weight: 500;
+}
+
+.release-detail-modal .v,
+.release-detail-apple .v {
+  color: var(--rd-text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.release-detail-modal .rd-muted,
+.release-detail-apple .rd-muted {
+  color: var(--rd-text-3);
+}
+
+.release-detail-modal .n-card,
+.release-detail-apple .n-card {
+  border-radius: 12px;
 }
 
 .release-detail-modal--maximized > .n-card-content {
@@ -869,5 +1517,32 @@ const detailBugIds = computed(() => detail.value?.aggregatedBugIds ?? aggregateD
   .n-data-table-base-table-body:has(> .n-scrollbar-rail--horizontal:not(.n-scrollbar-rail--disabled))
   > .n-scrollbar-rail--vertical {
   bottom: 12px;
+}
+
+html.dark .release-detail-modal .n-button--primary-type:not(.n-button--text-type) {
+  --n-color: #0066cc !important;
+}
+
+.release-detail-modal .rd-download-link,
+.release-detail-apple .rd-download-link,
+.release-detail-modal .rd-download-link.n-button,
+.release-detail-apple .rd-download-link.n-button {
+  --n-color: transparent !important;
+  --n-color-hover: transparent !important;
+  --n-color-pressed: transparent !important;
+  --n-color-focus: transparent !important;
+  --n-text-color: #0066cc !important;
+  --n-text-color-hover: #0055b3 !important;
+  --n-text-color-pressed: #004499 !important;
+  --n-text-color-focus: #0066cc !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  color: #0066cc !important;
+}
+html.dark .release-detail-modal .rd-download-link,
+html.dark .release-detail-apple .rd-download-link {
+  --n-text-color: #4da3ff !important;
+  color: #4da3ff !important;
+  background: transparent !important;
 }
 </style>

@@ -56,7 +56,7 @@ export function fetchGetMenuTree() {
 
 /** add user */
 export function fetchAddUser(data: Api.SystemManage.UserAddParams) {
-  return request<null>({
+  return request<Api.SystemManage.UserAddResult>({
     url: '/systemManage/addUser',
     method: 'post',
     data
@@ -186,5 +186,49 @@ export function fetchUpdateRoleButtonAuth(data: Api.SystemManage.RoleButtonAuthU
     url: '/systemManage/updateRoleButtonAuth',
     method: 'post',
     data
+  });
+}
+
+/** 重置用户密码。manual 手工设置；email 生成随机密码并邮件发送。管理端不回传明文密码 */
+export function fetchResetUserPassword(data: {
+  id: number;
+  resetMode?: 'manual' | 'email';
+  password?: string;
+  confirmPassword?: string;
+}) {
+  return request<{ maskedEmail: string; resetMode?: 'manual' | 'email' }>({
+    url: '/systemManage/resetUserPassword',
+    method: 'post',
+    data
+  });
+}
+
+/** 维护用户邮箱并继续重置密码发送 */
+export function fetchSetUserEmailAndResetPassword(data: { id: number; userEmail: string }) {
+  return request<{ maskedEmail: string }>({
+    url: '/systemManage/setUserEmailAndResetPassword',
+    method: 'post',
+    data
+  });
+}
+
+/** upload user avatar */
+export function fetchUploadUserAvatar(params: { userId: number; file: Blob | File }) {
+  const formData = new FormData();
+  formData.append('userId', String(params.userId));
+  formData.append('file', params.file, 'avatar.webp');
+  return request<Api.SystemManage.UserAvatarResult>({
+    url: '/systemManage/uploadUserAvatar',
+    method: 'post',
+    data: formData
+  });
+}
+
+/** delete user avatar */
+export function fetchDeleteUserAvatar(userId: number) {
+  return request<Api.SystemManage.UserAvatarResult>({
+    url: '/systemManage/deleteUserAvatar',
+    method: 'post',
+    data: { userId }
   });
 }

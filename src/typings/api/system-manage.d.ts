@@ -40,6 +40,8 @@ declare namespace Api {
     type User = Common.CommonRecord<{
       /** user name */
       userName: string;
+      /** PMS user id (optional) */
+      pmsUserId: string | null;
       /** user gender */
       userGender: UserGender | null;
       /** user nick name */
@@ -48,6 +50,8 @@ declare namespace Api {
       userPhone: string;
       /** user email */
       userEmail: string;
+      /** avatar url */
+      avatarUrl: string | null;
       /** user role code collection */
       userRoles: string[];
     }>;
@@ -136,17 +140,33 @@ declare namespace Api {
       children?: MenuTree[];
     };
 
+    /** password init mode for add user */
+    type UserPasswordInitMode = 'manual' | 'email';
+
     /** user add params */
     type UserAddParams = Pick<
       User,
-      'userName' | 'userGender' | 'nickName' | 'userPhone' | 'userEmail' | 'userRoles' | 'status'
+      'userName' | 'pmsUserId' | 'userGender' | 'nickName' | 'userPhone' | 'userEmail' | 'userRoles' | 'status'
     > & {
-      /** login password */
-      password: string;
+      passwordInitMode?: UserPasswordInitMode;
+      password?: string;
+      confirmPassword?: string;
+    };
+
+    /** user add result */
+    type UserAddResult = {
+      id: number;
     };
 
     /** user update params */
-    type UserUpdateParams = Omit<UserAddParams, 'password'> & Pick<User, 'id'>;
+    type UserUpdateParams = Omit<UserAddParams, 'password' | 'passwordInitMode' | 'confirmPassword'> & Pick<User, 'id'>;
+
+    /** user avatar upload/delete result */
+    type UserAvatarResult = {
+      userId: number;
+      avatarUrl: string | null;
+      avatarVer: number;
+    };
 
     /** role add/update params */
     type RoleOperateParams = Pick<Role, 'roleName' | 'roleCode' | 'roleDesc' | 'status'>;

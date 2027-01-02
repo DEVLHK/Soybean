@@ -7,6 +7,7 @@ import { fetchGetUserInfo, fetchLogin } from '@/service/api';
 import { $t } from '@/locales';
 import { useRouterPush } from '@/hooks/common/router';
 import { SetupStoreId } from '@/enum';
+import { useProjectContextStore } from '../project-context';
 import { useRouteStore } from '../route';
 import { useTabStore } from '../tab';
 import { clearAuthStorage, getToken } from './shared';
@@ -16,7 +17,7 @@ export const useAuthStore = defineStore(SetupStoreId.Auth, () => {
   const authStore = useAuthStore();
   const routeStore = useRouteStore();
   const tabStore = useTabStore();
-  const { toLogin, redirectFromLogin } = useRouterPush(false);
+  const { toLogin, redirectFromLogin, toggleLoginModule } = useRouterPush(false);
   const { loading: loginLoading, startLoading, endLoading } = useLoading();
 
   const token = ref('');
@@ -102,15 +103,25 @@ export const useAuthStore = defineStore(SetupStoreId.Auth, () => {
     const { data: loginToken, error } = await fetchLogin(userName, password);
 
     if (!error) {
+      if (loginToken.mustChangePassword) {
+        localStg.set('token', loginToken.token);
+        localStg.set('refreshToken', loginToken.refreshToken);
+        localStg.set('mustChangePassword', 'Y');
+        token.value = loginToken.token;
+        await getUserInfo();
+        endLoading();
+        await toggleLoginModule('force-change-pwd');
+        return;
+      }
+
+      localStg.remove('mustChangePassword');
       const pass = await loginByToken(loginToken);
 
       if (pass) {
-        // Check if the tab needs to be cleared
         const isClear = checkTabClear();
         let needRedirect = redirect;
 
         if (isClear) {
-          // If the tab needs to be cleared,it means we don't need to redirect.
           needRedirect = false;
         }
         await redirectFromLogin(needRedirect);
@@ -126,6 +137,22 @@ export const useAuthStore = defineStore(SetupStoreId.Auth, () => {
     }
 
     endLoading();
+  }
+
+  async function afterForceChangePassword() {
+    localStg.remove('mustChangePassword');
+    const pass = await getUserInfo();
+    if (!pass) {
+      await resetStore();
+      return;
+    }
+    const isClear = checkTabClear();
+    await redirectFromLogin(!isClear);
+    window.$notification?.success({
+      title: $t('page.login.common.loginSuccess'),
+      content: $t('page.login.common.welcomeBack', { userName: userInfo.userName }),
+      duration: 4500
+    });
   }
 
   async function loginByToken(loginToken: Api.Auth.LoginToken) {
@@ -151,6 +178,7 @@ export const useAuthStore = defineStore(SetupStoreId.Auth, () => {
     if (!error) {
       // update store
       Object.assign(userInfo, info);
+      useProjectContextStore().applySavedCurrentProject(info.currentProject ?? null);
 
       return true;
     }
@@ -167,6 +195,12 @@ export const useAuthStore = defineStore(SetupStoreId.Auth, () => {
 
       if (!pass) {
         resetStore();
+        return;
+      }
+
+      if (userInfo.mustChangePassword || localStg.get('mustChangePassword') === 'Y') {
+        localStg.set('mustChangePassword', 'Y');
+        await toLogin('force-change-pwd');
       }
     }
   }
@@ -179,6 +213,7 @@ export const useAuthStore = defineStore(SetupStoreId.Auth, () => {
     loginLoading,
     resetStore,
     login,
+    afterForceChangePassword,
     initUserInfo
   };
 });

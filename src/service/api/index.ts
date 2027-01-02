@@ -14,3 +14,5 @@ export * from './country-holiday';
 export * from './project-holiday';
 export * from './common-code';
 export * from './release-manage';
+export * from './mail-config';
+export * from './mail-template';

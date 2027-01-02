@@ -8,6 +8,7 @@ import { useAppStore } from '@/store/modules/app';
 import { useThemeStore } from '@/store/modules/theme';
 import BindWechat from './modules/bind-wechat.vue';
 import CodeLogin from './modules/code-login.vue';
+import ForceChangePwd from './modules/force-change-pwd.vue';
 import PwdLogin from './modules/pwd-login.vue';
 import Register from './modules/register.vue';
 import ResetPwd from './modules/reset-pwd.vue';
@@ -32,6 +33,7 @@ const moduleMap: Record<UnionKey.LoginModule, LoginModule> = {
   'code-login': { label: loginModuleRecord['code-login'], component: CodeLogin },
   register: { label: loginModuleRecord.register, component: Register },
   'reset-pwd': { label: loginModuleRecord['reset-pwd'], component: ResetPwd },
+  'force-change-pwd': { label: loginModuleRecord['force-change-pwd'], component: ForceChangePwd },
   'bind-wechat': { label: loginModuleRecord['bind-wechat'], component: BindWechat }
 };
 

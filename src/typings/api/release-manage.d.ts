@@ -204,6 +204,8 @@ declare namespace Api {
       fileRole: DeliverableFileRole;
       originalName: string;
       fileSize: number;
+      /** 文件内容与文件名不一致时的提示，仅前端展示，不提交 */
+      contentWarning?: string;
     }
 
     /** DB Script 专用数据库信息（不含密码） */
@@ -212,6 +214,8 @@ declare namespace Api {
       dbName: string;
       schemaName: string;
       execUser: string;
+      /** DB Script 脚本类型，全局 common_code DB_SCRIPT_TYPE，默认 DML */
+      scriptType: string;
     }
 
     interface DbOption {
@@ -220,7 +224,7 @@ declare namespace Api {
       enDescription: string;
     }
 
-    type OptionFieldKey = keyof DbInfo | 'nacosGroup';
+    type OptionFieldKey = 'dbIp' | 'dbName' | 'schemaName' | 'execUser' | 'nacosGroup';
     type DbOptionMap = Record<OptionFieldKey, DbOption[]>;
 
     interface DbOptionsOutput {
@@ -338,6 +342,10 @@ declare namespace Api {
       updatedAt: string;
       currentNodeName?: string;
       currentNodeApprovers?: string[];
+      /** 全部交付物的关联需求编号汇总去重 */
+      aggregatedReqIds?: string[];
+      /** 全部交付物的关联缺陷号汇总去重 */
+      aggregatedBugIds?: string[];
     }
 
     interface ReleaseDetail extends ReleaseRecord {

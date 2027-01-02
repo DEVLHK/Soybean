@@ -373,6 +373,17 @@ export const generatedRoutes: GeneratedRoute[] = [
     },
     children: [
       {
+        name: 'manage_mail-config',
+        path: '/manage/mail-config',
+        component: 'view.manage_mail-config',
+        meta: {
+          title: 'manage_mail-config',
+          i18nKey: 'route.manage_mail-config',
+          icon: 'mdi:email-outline',
+          order: 4
+        }
+      },
+      {
         name: 'manage_menu',
         path: '/manage/menu',
         component: 'view.manage_menu',
@@ -429,6 +440,26 @@ export const generatedRoutes: GeneratedRoute[] = [
           hideInMenu: true,
           roles: ['R_ADMIN'],
           activeMenu: 'manage_user'
+        }
+      }
+    ]
+  },
+  {
+    name: 'message-notify',
+    path: '/message-notify',
+    component: 'layout.base',
+    meta: {
+      title: 'message-notify',
+      i18nKey: 'route.message-notify'
+    },
+    children: [
+      {
+        name: 'message-notify_mail-template',
+        path: '/message-notify/mail-template',
+        component: 'view.message-notify_mail-template',
+        meta: {
+          title: 'message-notify_mail-template',
+          i18nKey: 'route.message-notify_mail-template'
         }
       }
     ]

@@ -49,7 +49,7 @@ async function search() {
 </script>
 
 <template>
-  <NCard :bordered="false" size="small" class="card-wrapper">
+  <NCard class="user-search-card card-wrapper" :bordered="false" size="small">
     <NCollapse>
       <NCollapseItem :title="$t('common.search')" name="user-search">
         <NForm ref="formRef" :model="model" :rules="rules" label-placement="left" :label-width="80">
@@ -115,4 +115,8 @@ async function search() {
   </NCard>
 </template>
 
-<style scoped></style>
+<style scoped>
+.user-search-card {
+  border-radius: 12px;
+}
+</style>

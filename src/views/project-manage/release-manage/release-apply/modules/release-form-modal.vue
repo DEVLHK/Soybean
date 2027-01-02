@@ -13,7 +13,13 @@ import {
 import { useProjectContextStore } from '@/store/modules/project-context';
 import { RELEASE_ROUTES } from '../shared/constants';
 import type { ReleaseDict } from '../shared/constants';
-import { dbFormatError, dbMissing, nacosGroupError } from '../shared/db-info';
+import {
+  dbFormatError,
+  releaseScriptNameError,
+  rollbackScriptNameError,
+  dbMissing,
+  nacosGroupError
+} from '../shared/db-info';
 import { k8sReleaseUrlError } from '../shared/k8s-info';
 import { KMS_TYPE, buildKmsInfo, kmsMissing } from '../shared/kms';
 import DeliverableCard from './deliverable-card.vue';
@@ -48,13 +54,18 @@ const editProjectName = ref('');
 const T = 'RELEASE_DELIVERABLE_TYPE';
 let seq = 0;
 
+/** 下一个整点，例如 2:14 为 3:00；正好整点时取再下一个整点 */
+function nextWholeHour(): string {
+  return dayjs().add(1, 'hour').startOf('hour').format('HH:mm');
+}
+
 function emptyForm(): Form {
   const pid = projectContext.activeProjectId || '';
   return {
     projectId: pid,
     version: '',
     releaseDate: dayjs().format('YYYY-MM-DD'),
-    releaseWindow: '',
+    releaseWindow: props.mode === 'create' ? nextWholeHour() : '',
     targetEnv: props.dict.items('RELEASE_ENV')[0]?.code || '',
     deliverableTypes: [],
     features: '',
@@ -295,7 +306,13 @@ async function save(submit: boolean) {
         const d = f.deliverables[i];
         if (d.deliverableType !== 'db') continue;
         const miss = dbMissing(d.dbInfo);
-        const dbErr = miss.length ? `缺少必填项：${miss.join('、')}` : dbFormatError(d.dbInfo);
+        const release = (d.files || []).find(file => file.fileRole === 'update');
+        const rollback = (d.files || []).find(file => file.fileRole === 'rollback');
+        const dbErr = miss.length
+          ? `缺少必填项：${miss.join('、')}`
+          : dbFormatError(d.dbInfo) ||
+            (release ? releaseScriptNameError(d.dbInfo?.scriptType, release.originalName) : '') ||
+            (rollback ? rollbackScriptNameError(rollback.originalName, d.dbInfo?.scriptType) : '');
         if (dbErr) {
           formErr.value = `第 ${i + 1} 条交付物（DB Script）${dbErr}，请先在操作列「编辑交付物」中补充`;
           break;
@@ -382,7 +399,13 @@ async function save(submit: boolean) {
     v-model:show="visible"
     preset="card"
     class="release-form-modal"
-    style="width: min(1000px, 94vw); max-height: 90vh; display: flex; flex-direction: column"
+    :class="{ 'release-form-modal--create': props.mode === 'create' }"
+    :mask-closable="false"
+    :style="
+      props.mode === 'create'
+        ? 'width: min(860px, 94vw); max-height: 90vh; display: flex; flex-direction: column'
+        : 'width: min(1000px, 94vw); max-height: 90vh; display: flex; flex-direction: column'
+    "
     :segmented="{ content: true, footer: 'soft' }"
     content-style="flex: 1; min-height: 0; overflow-y: auto; padding: 14px 18px;"
     footer-style="padding: 12px 18px;"
@@ -391,7 +414,7 @@ async function save(submit: boolean) {
       <div class="flex-y-center gap-8px">
         <span>{{ modalTitle }}</span>
         <NTag v-if="reqNo" size="small" :bordered="false">{{ reqNo }}</NTag>
-        <span class="ml-auto mr-8px text-12px font-400 text-#94a3b8">
+        <span v-if="props.mode !== 'create'" class="ml-auto mr-8px text-12px font-400 text-#94a3b8">
           <span class="text-#d03050">*</span>
           为必填项
         </span>
@@ -400,7 +423,11 @@ async function save(submit: boolean) {
 
     <NSpin :show="loading">
       <NForm :model="form" label-placement="top" size="small" :show-feedback="false" class="flex-col gap-12px">
-        <FormSection :no="1" title="基本信息与发版窗口" desc="对应 Release Register 的版本、日期、环境">
+        <FormSection
+          :no="1"
+          title="基本信息与发版窗口"
+          :desc="props.mode === 'create' ? undefined : '对应 Release Register 的版本、日期、环境'"
+        >
           <div class="grid-4">
             <NFormItem label="所属项目" required>
               <NInput :value="projectLabel" :disabled="true" placeholder="请先在顶部栏选择当前项目" />
@@ -425,15 +452,12 @@ async function save(submit: boolean) {
                 clearable
                 placeholder="选择开始时间"
                 :minutes="[0, 30]"
+                to="body"
                 class="w-full"
               />
             </NFormItem>
           </div>
         </FormSection>
-
-        <NAlert v-if="props.mode === 'create'" type="info" :show-icon="false">
-          保存后生成草稿状态的发版单号。交付物明细请在列表操作列点击「编辑交付物」添加（支持多人协作），补充变更说明、风险评估与操作手册后，再通过「提交审批」提交。
-        </NAlert>
 
         <template v-if="isReview">
           <FormSection :no="2" title="交付类型与变更说明" desc="交付类型与 SOP 章节根据下方「交付物明细」自动汇总">
@@ -589,14 +613,21 @@ async function save(submit: boolean) {
           {{ sop || '—' }}
         </span>
         <div class="flex-1" />
-        <NButton @click="visible = false">取消</NButton>
+        <NButton :round="props.mode === 'create'" @click="visible = false">取消</NButton>
         <template v-if="isReview">
           <NButton :loading="saving" :disabled="loading" @click="save(false)">保存草稿</NButton>
           <NButton type="primary" :loading="saving" :disabled="loading || noDeliverables" @click="save(true)">
             提交审批
           </NButton>
         </template>
-        <NButton v-else type="primary" :loading="saving" :disabled="loading" @click="save(false)">
+        <NButton
+          v-else
+          type="primary"
+          :round="props.mode === 'create'"
+          :loading="saving"
+          :disabled="loading"
+          @click="save(false)"
+        >
           {{ props.mode === 'create' ? '保存草稿' : '保存' }}
         </NButton>
       </div>
@@ -856,5 +887,67 @@ async function save(submit: boolean) {
   .ro-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+</style>
+
+<style>
+.release-form-modal--create.n-card,
+.release-form-modal--create {
+  border-radius: 16px;
+  overflow: hidden;
+  background: #f5f5f7;
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.18),
+    0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+.release-form-modal--create .n-card-header {
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
+}
+.release-form-modal--create .n-card-header,
+.release-form-modal--create .n-card__content,
+.release-form-modal--create .n-card-content,
+.release-form-modal--create .n-card__footer,
+.release-form-modal--create .n-card-footer {
+  background: #f5f5f7;
+}
+.release-form-modal--create .n-card-header__main {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1d1d1f;
+}
+.release-form-modal--create .form-section {
+  border-radius: 12px;
+  background: #fff;
+}
+.release-form-modal--create .section-no {
+  background: rgba(0, 102, 204, 0.1);
+  color: #0066cc;
+}
+.release-form-modal--create .n-button--primary-type {
+  --n-color: #0066cc !important;
+  --n-color-hover: #0055b3 !important;
+  --n-color-pressed: #004499 !important;
+}
+html.dark .release-form-modal--create.n-card,
+html.dark .release-form-modal--create {
+  background: #1c1c1e;
+}
+html.dark .release-form-modal--create .n-card-header,
+html.dark .release-form-modal--create .n-card__content,
+html.dark .release-form-modal--create .n-card-content,
+html.dark .release-form-modal--create .n-card__footer,
+html.dark .release-form-modal--create .n-card-footer {
+  background: #1c1c1e;
+}
+html.dark .release-form-modal--create .n-card-header__main {
+  color: #f5f5f7;
+}
+html.dark .release-form-modal--create .form-section {
+  background: #242426;
+}
+html.dark .release-form-modal--create .section-no {
+  background: rgba(10, 132, 255, 0.18);
+  color: #4da3ff;
 }
 </style>

@@ -26,7 +26,7 @@ const selectOptions = computed<SelectOption[]>(() =>
 );
 
 function handleSelect(val: string) {
-  projectContext.setActiveProject(val);
+  projectContext.selectActiveProject(val);
 }
 
 onMounted(() => {

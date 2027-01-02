@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useMessage } from 'naive-ui';
 import { fetchDownloadDeliverableFile } from '@/service/api/release-manage';
 import { useAppStore } from '@/store/modules/app';
+import { useAuth } from '@/hooks/business/auth';
+import { RELEASE_PERMS } from '../shared/constants';
 import type { ReleaseDict } from '../shared/constants';
 import { DB_FIELDS, NACOS_GROUP_FIELD, OPTION_FIELDS, nacosGroupDisplay } from '../shared/db-info';
 import type { OptionFieldKey } from '../shared/db-info';
 import { buildKmsInfo, kmsEnvOf } from '../shared/kms';
 import type { KmsForm, KmsState } from '../shared/kms';
+import DeliverableFilePreviewModal from './deliverable-file-preview-modal.vue';
 import KmsInfoPanel from './kms-info-panel.vue';
 
 defineOptions({ name: 'DeliverableCard' });
@@ -92,7 +95,16 @@ const props = withDefaults(
     copyDisabled?: boolean;
     kmsDuplicated?: boolean;
     dbOptions?: Api.ReleaseManage.DbOptionMap;
+    scriptTypeOptions?: Api.ReleaseManage.DbOption[];
     dbAddPermissions?: Record<OptionFieldKey, boolean>;
+    /** 删除本人交付物 */
+    canDelete?: boolean;
+    /** 快捷添加镜像 */
+    canAddImage?: boolean;
+    /** 快捷添加 App */
+    canAddApp?: boolean;
+    /** 附件的下载 / 重传 / 移除按钮 */
+    filePermissions?: { download: boolean; reupload: boolean; remove: boolean };
   }>(),
   {
     readonly: false,
@@ -108,7 +120,12 @@ const props = withDefaults(
     copyDisabled: false,
     kmsDuplicated: false,
     dbOptions: () => ({ dbIp: [], dbName: [], schemaName: [], execUser: [], nacosGroup: [] }),
-    dbAddPermissions: () => ({ dbIp: false, dbName: false, schemaName: false, execUser: false, nacosGroup: false })
+    scriptTypeOptions: () => [],
+    dbAddPermissions: () => ({ dbIp: false, dbName: false, schemaName: false, execUser: false, nacosGroup: false }),
+    canDelete: true,
+    canAddImage: true,
+    canAddApp: true,
+    filePermissions: () => ({ download: true, reupload: true, remove: true })
   }
 );
 
@@ -126,6 +143,7 @@ const emit = defineEmits<{
   (e: 'pickFile', role: Api.ReleaseManage.DeliverableFileRole, ev: Event): void;
   (e: 'removeFile', role: Api.ReleaseManage.DeliverableFileRole): void;
   (e: 'dbChange', field: OptionFieldKey, value: string): void;
+  (e: 'scriptTypeChange', value: string): void;
   (e: 'dbAdd', field: OptionFieldKey): void;
   (
     e: 'updateField',
@@ -147,6 +165,16 @@ const emit = defineEmits<{
 }>();
 
 const message = useMessage();
+const { hasAuth } = useAuth();
+const canPreviewFile = computed(() => hasAuth(RELEASE_PERMS.PREVIEW_DELIVERABLE_FILE));
+const previewVisible = ref(false);
+const previewFile = ref<Api.ReleaseManage.DeliverableFileRef | null>(null);
+
+function openFilePreview(f: Api.ReleaseManage.DeliverableFileRef) {
+  if (!canPreviewFile.value) return;
+  previewFile.value = f;
+  previewVisible.value = true;
+}
 /** 目标环境没有预设 KMS 信息，需要手动填写 */
 const kmsManual = computed(() => Boolean(props.kmsConfig && !kmsEnvOf(props.kmsConfig.envs, props.targetEnv)));
 const kmsValue = computed<KmsState>(() => {
@@ -164,9 +192,9 @@ const T = 'RELEASE_DELIVERABLE_TYPE';
 
 const FILE_SLOTS: Record<string, FileSlotDef[]> = {
   db: [
-    { role: 'backup', label: '备份脚本 Backup', prefix: 'Backup', optional: true },
     { role: 'update', label: '发版脚本 Release', prefix: 'Release' },
-    { role: 'rollback', label: '回滚脚本 Rollback', prefix: 'Rollback' }
+    { role: 'rollback', label: '回滚脚本 Rollback', prefix: 'Rollback' },
+    { role: 'backup', label: '备份脚本 Backup', prefix: 'Backup', optional: true }
   ],
   nacos: [
     { role: 'main', label: '交付配置文件 Config', prefix: 'Config' },
@@ -180,7 +208,11 @@ const FILE_SLOTS: Record<string, FileSlotDef[]> = {
 };
 
 function fileSlotsOf(type: string): FileSlotDef[] {
-  return FILE_SLOTS[type] || [];
+  const slots = FILE_SLOTS[type] || [];
+  if (type !== 'db') return slots;
+  const ddl = (props.item.dbInfo?.scriptType || 'DML').trim().toUpperCase() === 'DDL';
+  if (!ddl) return slots;
+  return slots.map(slot => (slot.role === 'rollback' ? { ...slot, optional: true } : slot));
 }
 
 function isFileDeliverable(type: string): boolean {
@@ -264,12 +296,39 @@ const deleteConfirmText = computed(() => {
   const type = props.item.deliverableType
     ? props.dict.label('RELEASE_DELIVERABLE_TYPE', props.item.deliverableType) || props.item.deliverableType
     : '未选择类型';
-  return `确认删除第 ${props.index + 1} 条交付物（${type}）？确认后会从当前表单移除，保存后才会从发版申请中删除；本次上传且尚未保存的附件会立即清理。`;
+  return `确认删除第 ${props.index + 1} 条交付物（${type}）？`;
 });
 
 function confirmRemove() {
   if (!props.readonly) emit('remove');
 }
+
+const scriptTypeSelectOptions = computed(() => {
+  const english = appStore.locale === 'en-US';
+  const list = (props.scriptTypeOptions || []).map(o => {
+    const desc = (english ? o.enDescription || o.cnDescription : o.cnDescription || o.enDescription) || '';
+    return { value: o.value, label: desc && desc !== o.value ? `${o.value}（${desc}）` : o.value };
+  });
+  const current = props.item.dbInfo?.scriptType?.trim() || '';
+  if (current && !list.some(o => o.value === current)) {
+    list.unshift({ value: current, label: current });
+  }
+  return list;
+});
+
+const scriptTypeSegments = computed(() => {
+  const source = scriptTypeSelectOptions.value.length
+    ? [...scriptTypeSelectOptions.value]
+    : [
+        { value: 'DML', label: 'DML' },
+        { value: 'DDL', label: 'DDL' }
+      ];
+  return source.sort((a, b) => {
+    if (a.value === 'DML') return -1;
+    if (b.value === 'DML') return 1;
+    return 0;
+  });
+});
 
 const optionCardFields = computed<typeof OPTION_FIELDS>(() => {
   if (props.item.deliverableType === 'db') return DB_FIELDS;
@@ -280,6 +339,22 @@ const optionCardFields = computed<typeof OPTION_FIELDS>(() => {
 function optionCurrent(key: OptionFieldKey): string {
   if (key === 'nacosGroup') return props.item.nacosGroup?.trim() || '';
   return props.item.dbInfo?.[key]?.trim() || '';
+}
+
+const CHINESE_RE =
+  /[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff01-\uff0f\uff1a-\uff20\uff3b-\uff40\uff5b-\uff65]/;
+const changeDescHasChinese = computed(() => CHINESE_RE.test(props.item.changeDesc || ''));
+const changeDescChineseWarned = ref(false);
+const showChangeDescChineseHint = computed(() => changeDescChineseWarned.value || changeDescHasChinese.value);
+
+function stripChinese(value: string) {
+  return value.replace(new RegExp(CHINESE_RE.source, 'g'), '');
+}
+
+function onChangeDesc(value: string) {
+  const text = value || '';
+  changeDescChineseWarned.value = CHINESE_RE.test(text);
+  emit('updateField', 'changeDesc', stripChinese(text));
 }
 
 function dbSelectOptions(key: OptionFieldKey): { label: string; value: string }[] {
@@ -449,23 +524,14 @@ const appSelectOptions = computed(() => {
           :options="dict.options(T)"
           size="small"
           class="w-156px"
-          placeholder="请选择交付物类型"
+          placeholder=""
           :consistent-menu-width="false"
           :disabled="readonly"
           @update:value="(v: string | null) => emit('changeType', v || '')"
         />
         <span v-if="item.sopChapter" class="d-sop">SOP {{ item.sopChapter }}</span>
         <NButton
-          v-if="!readonly && item.deliverableType === 'docker'"
-          size="tiny"
-          secondary
-          type="primary"
-          @click="emit('quickAddImage')"
-        >
-          + 快捷添加镜像
-        </NButton>
-        <NButton
-          v-if="!readonly && item.deliverableType === 'mobile'"
+          v-if="!readonly && canAddApp && item.deliverableType === 'mobile'"
           size="tiny"
           secondary
           type="primary"
@@ -488,7 +554,14 @@ const appSelectOptions = computed(() => {
         <NButton v-if="canCopy" text type="primary" size="small" :disabled="copyDisabled" @click="emit('copy')">
           复制
         </NButton>
-        <NPopconfirm positive-text="删除" negative-text="取消" @positive-click="confirmRemove">
+        <NPopconfirm
+          v-if="canDelete"
+          placement="bottom-end"
+          to="body"
+          positive-text="删除"
+          negative-text="取消"
+          @positive-click="confirmRemove"
+        >
           <template #trigger>
             <NButton text type="error" size="small">删除</NButton>
           </template>
@@ -503,22 +576,33 @@ const appSelectOptions = computed(() => {
           <span class="text-#d03050">*</span>
           镜像名
         </span>
-        <NSelect
-          :value="dockerPart(item, 0)"
-          :options="imageSelectOptions"
-          size="small"
-          filterable
-          clearable
-          placeholder="选择镜像名"
-          :consistent-menu-width="false"
-          :disabled="readonly"
-          @update:value="
-            (v: string | null) => {
-              setDockerPart(item, 0, v);
-              emit('dockerChange');
-            }
-          "
-        />
+        <div class="flex items-center gap-6px">
+          <NSelect
+            :value="dockerPart(item, 0)"
+            :options="imageSelectOptions"
+            size="small"
+            filterable
+            clearable
+            placeholder="选择镜像名"
+            :consistent-menu-width="false"
+            :disabled="readonly"
+            class="min-w-0 flex-1"
+            @update:value="
+              (v: string | null) => {
+                setDockerPart(item, 0, v);
+                emit('dockerChange');
+              }
+            "
+          />
+          <NTooltip v-if="!readonly && canAddImage" trigger="hover">
+            <template #trigger>
+              <NButton size="small" circle class="shrink-0" aria-label="快捷添加镜像" @click="emit('quickAddImage')">
+                +
+              </NButton>
+            </template>
+            快捷添加镜像
+          </NTooltip>
+        </div>
       </div>
       <div class="d-field">
         <span class="d-label">
@@ -702,6 +786,29 @@ const appSelectOptions = computed(() => {
         </span>
       </div>
     </div>
+    <div v-if="item.deliverableType === 'db'" class="d-card-meta mt-8px">
+      <div class="d-field">
+        <span class="d-label">
+          <span class="text-#d03050">*</span>
+          脚本类型
+        </span>
+        <div class="d-script-segment" role="radiogroup" aria-label="脚本类型">
+          <button
+            v-for="opt in scriptTypeSegments"
+            :key="opt.value"
+            type="button"
+            class="d-script-segment__item"
+            :class="{ 'is-active': (item.dbInfo?.scriptType || 'DML') === opt.value }"
+            role="radio"
+            :aria-checked="(item.dbInfo?.scriptType || 'DML') === opt.value"
+            :disabled="readonly"
+            @click="!readonly && emit('scriptTypeChange', opt.value)"
+          >
+            {{ opt.value }}
+          </button>
+        </div>
+      </div>
+    </div>
     <div
       v-if="optionCardFields.length"
       class="mt-8px"
@@ -711,7 +818,6 @@ const appSelectOptions = computed(() => {
         <span class="d-label">
           <span class="text-#d03050">*</span>
           {{ f.label }}
-          <template v-if="f.en">{{ f.en }}</template>
         </span>
         <NInput v-if="readonly" :value="nacosGroupDisplay(optionCurrent(f.key))" size="small" disabled />
         <div v-else class="flex items-center gap-6px">
@@ -761,13 +867,75 @@ const appSelectOptions = computed(() => {
           <div class="d-file-info" :title="fileMapOf(item)[slot.role]!.originalName">
             <span class="d-file-name">{{ fileMapOf(item)[slot.role]!.originalName }}</span>
             <span class="d-file-size">{{ formatFileSize(fileMapOf(item)[slot.role]!.fileSize) }}</span>
+            <IconTooltip v-if="fileMapOf(item)[slot.role]!.contentWarning" placement="top">
+              <template #trigger>
+                <span class="d-file-suspicious" aria-label="文件内容与文件名可能不一致">!</span>
+              </template>
+              <div class="d-release-help-body d-file-suspicious-tip">
+                {{ fileMapOf(item)[slot.role]!.contentWarning }}
+              </div>
+            </IconTooltip>
           </div>
           <div class="d-file-actions">
-            <NButton size="tiny" text type="primary" @click="downloadUploadedFile(fileMapOf(item)[slot.role]!)">
+            <NButton
+              v-if="canPreviewFile"
+              class="d-file-download"
+              size="tiny"
+              text
+              type="primary"
+              @click="openFilePreview(fileMapOf(item)[slot.role]!)"
+            >
+              预览
+            </NButton>
+            <NButton
+              v-if="filePermissions.download"
+              class="d-file-download"
+              size="tiny"
+              text
+              type="primary"
+              @click="downloadUploadedFile(fileMapOf(item)[slot.role]!)"
+            >
               下载
             </NButton>
             <template v-if="!readonly">
-              <label class="d-file-reupload">
+              <IconTooltip
+                v-if="
+                  filePermissions.reupload &&
+                  item.deliverableType === 'db' &&
+                  (slot.role === 'update' || slot.role === 'rollback')
+                "
+                placement="top"
+              >
+                <template #trigger>
+                  <label class="d-file-reupload">
+                    {{ item.uploadingRole === slot.role ? '上传中...' : '重传' }}
+                    <input
+                      type="file"
+                      class="hidden"
+                      :disabled="item.uploadingRole === slot.role"
+                      @change="e => emit('pickFile', slot.role, e)"
+                    />
+                  </label>
+                </template>
+                <div v-if="slot.role === 'update'" class="d-release-help-body">
+                  <div>DDL：</div>
+                  <div>[tablename]_alter_[yyyyMMdd].sql</div>
+                  <div class="mt-4px">DML：</div>
+                  <div>[tablename]_delete_[yyyyMMdd].sql</div>
+                  <div>[tablename]_update_[yyyyMMdd].sql</div>
+                  <div>[tablename]_insert_[yyyyMMdd].sql</div>
+                </div>
+                <div v-else class="d-release-help-body">
+                  <div>
+                    {{
+                      (item.dbInfo?.scriptType || 'DML').trim().toUpperCase() === 'DDL'
+                        ? '[tablename]_alter_rollback_[yyyyMMdd].sql'
+                        : '[tablename]_insert_rollback_[yyyyMMdd].sql'
+                    }}
+                  </div>
+                </div>
+              </IconTooltip>
+              <label v-else-if="filePermissions.reupload" class="d-file-reupload">
                 {{ item.uploadingRole === slot.role ? '上传中...' : '重传' }}
                 <input
                   type="file"
@@ -776,13 +944,55 @@ const appSelectOptions = computed(() => {
                   @change="e => emit('pickFile', slot.role, e)"
                 />
               </label>
-              <NButton size="tiny" text type="error" @click="emit('removeFile', slot.role)">移除</NButton>
+              <NButton
+                v-if="filePermissions.remove"
+                size="tiny"
+                text
+                type="error"
+                @click="emit('removeFile', slot.role)"
+              >
+                移除
+              </NButton>
             </template>
           </div>
         </div>
         <div v-else-if="readonly" class="d-file-drop d-file-drop--readonly">
           <span>未上传</span>
         </div>
+        <IconTooltip
+          v-else-if="item.deliverableType === 'db' && (slot.role === 'update' || slot.role === 'rollback')"
+          placement="top"
+          class="d-file-drop-help"
+        >
+          <template #trigger>
+            <label class="d-file-drop" :class="{ 'is-loading': item.uploadingRole === slot.role }">
+              <span>{{ item.uploadingRole === slot.role ? '正在上传...' : '+ 点击上传文件' }}</span>
+              <input
+                type="file"
+                class="hidden"
+                :disabled="item.uploadingRole === slot.role"
+                @change="e => emit('pickFile', slot.role, e)"
+              />
+            </label>
+          </template>
+          <div v-if="slot.role === 'update'" class="d-release-help-body">
+            <div>DDL：</div>
+            <div>[tablename]_alter_[yyyyMMdd].sql</div>
+            <div class="mt-4px">DML：</div>
+            <div>[tablename]_delete_[yyyyMMdd].sql</div>
+            <div>[tablename]_update_[yyyyMMdd].sql</div>
+            <div>[tablename]_insert_[yyyyMMdd].sql</div>
+          </div>
+          <div v-else class="d-release-help-body">
+            <div>
+              {{
+                (item.dbInfo?.scriptType || 'DML').trim().toUpperCase() === 'DDL'
+                  ? '[tablename]_alter_rollback_[yyyyMMdd].sql'
+                  : '[tablename]_insert_rollback_[yyyyMMdd].sql'
+              }}
+            </div>
+          </div>
+        </IconTooltip>
         <label v-else class="d-file-drop" :class="{ 'is-loading': item.uploadingRole === slot.role }">
           <span>{{ item.uploadingRole === slot.role ? '正在上传...' : '+ 点击上传文件' }}</span>
           <input
@@ -793,22 +1003,6 @@ const appSelectOptions = computed(() => {
           />
         </label>
       </div>
-    </div>
-    <div class="d-field mt-8px">
-      <span class="d-label">
-        <span class="text-#d03050">*</span>
-        变更说明
-      </span>
-      <NInput
-        :value="item.changeDesc"
-        @update:value="(v: string) => emit('updateField', 'changeDesc', v)"
-        type="textarea"
-        size="small"
-        maxlength="1000"
-        :autosize="{ minRows: 2, maxRows: 6 }"
-        placeholder="填写本次变更内容（支持多行）"
-        :disabled="readonly"
-      />
     </div>
     <div class="grid-2 mt-8px">
       <div class="d-field">
@@ -826,7 +1020,7 @@ const appSelectOptions = computed(() => {
           :show="false"
           :show-arrow="false"
           size="small"
-          placeholder="输入编号后按回车，可添加多个（与需求编号至少填一项）"
+          placeholder="可添加多个，用“,”、“，”、“、”间隔后按回车或者逐一输入后按回车"
           :disabled="readonly"
           @update:value="(v: string[]) => setRelatedIds('relatedBugIds', v)"
           @paste="(e: ClipboardEvent) => onRelatedIdsPaste('relatedBugIds', e)"
@@ -847,14 +1041,32 @@ const appSelectOptions = computed(() => {
           :show="false"
           :show-arrow="false"
           size="small"
-          placeholder="输入编号后按回车，可添加多个（与缺陷号至少填一项）"
+          placeholder="可添加多个，用“,”、“，”、“、”间隔后按回车或者逐一输入后按回车"
           :disabled="readonly"
           @update:value="(v: string[]) => setRelatedIds('relatedReqIds', v)"
           @paste="(e: ClipboardEvent) => onRelatedIdsPaste('relatedReqIds', e)"
         />
       </div>
     </div>
+    <div class="d-field mt-8px">
+      <span class="d-label">
+        <span class="text-#d03050">*</span>
+        变更说明
+      </span>
+      <NInput
+        :value="item.changeDesc"
+        @update:value="onChangeDesc"
+        type="textarea"
+        size="small"
+        maxlength="1000"
+        :autosize="{ minRows: 2, maxRows: 6 }"
+        placeholder="填写本次变更内容（支持多行，不能输入中文）"
+        :disabled="readonly"
+      />
+      <div v-if="showChangeDescChineseHint" class="mt-4px text-12px text-#d03050">变更说明不能输入中文</div>
+    </div>
   </div>
+  <DeliverableFilePreviewModal v-model:visible="previewVisible" :file="previewFile" />
 </template>
 
 <style scoped>
@@ -1089,5 +1301,79 @@ const appSelectOptions = computed(() => {
 .d-submitter {
   font-size: 12px;
   color: #64748b;
+}
+
+.d-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.d-script-segment {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.055);
+}
+.d-script-segment__item {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #515155;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.d-script-segment__item.is-active {
+  background: #ffffff;
+  color: #1d1d1f;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+.d-script-segment__item:disabled {
+  cursor: default;
+}
+.d-release-help-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  border: 1px solid #0066cc;
+  border-radius: 50%;
+  background: #0066cc;
+  color: #fff;
+  font-size: 9px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.d-file-suspicious {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  margin-left: 4px;
+  border-radius: 50%;
+  background: #f59e0b;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  flex: none;
+}
+.d-release-help-body {
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.d-file-suspicious-tip {
+  max-width: 280px;
+  white-space: normal;
+  word-break: break-word;
 }
 </style>

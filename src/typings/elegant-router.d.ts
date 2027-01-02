@@ -66,11 +66,14 @@ declare module "@elegant-router/types" {
     "iframe-page": "/iframe-page/:url";
     "login": "/login/:module(pwd-login|code-login|register|reset-pwd|bind-wechat)?";
     "manage": "/manage";
+    "manage_mail-config": "/manage/mail-config";
     "manage_menu": "/manage/menu";
     "manage_online-update": "/manage/online-update";
     "manage_role": "/manage/role";
     "manage_user": "/manage/user";
     "manage_user-detail": "/manage/user-detail/:id";
+    "message-notify": "/message-notify";
+    "message-notify_mail-template": "/message-notify/mail-template";
     "multi-menu": "/multi-menu";
     "multi-menu_first": "/multi-menu/first";
     "multi-menu_first_child": "/multi-menu/first/child";
@@ -187,6 +190,7 @@ declare module "@elegant-router/types" {
     | "iframe-page"
     | "login"
     | "manage"
+    | "message-notify"
     | "multi-menu"
     | "plugin"
     | "pro-naive"
@@ -238,11 +242,13 @@ declare module "@elegant-router/types" {
     | "function_tab"
     | "function_toggle-auth"
     | "home"
+    | "manage_mail-config"
     | "manage_menu"
     | "manage_online-update"
     | "manage_role"
     | "manage_user-detail"
     | "manage_user"
+    | "message-notify_mail-template"
     | "multi-menu_first_child"
     | "multi-menu_second_child_home"
     | "plugin_barcode"

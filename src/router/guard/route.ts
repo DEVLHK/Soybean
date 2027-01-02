@@ -25,11 +25,22 @@ export function createRouteGuard(router: Router) {
     const noAuthorizationRoute: RouteKey = '403';
 
     const isLogin = Boolean(localStg.get('token'));
+    const mustChangePassword = localStg.get('mustChangePassword') === 'Y';
     const needLogin = !to.meta.constant;
     const routeRoles = to.meta.roles || [];
 
     const hasRole = authStore.userInfo.roles.some(role => routeRoles.includes(role));
     const hasAuth = authStore.isStaticSuper || !routeRoles.length || hasRole;
+
+    // must update password before entering the system
+    if (mustChangePassword) {
+      const module = String(to.params.module || '');
+      const onForceChange = to.name === loginRoute && module === 'force-change-pwd';
+      if (!onForceChange) {
+        return { name: loginRoute, params: { module: 'force-change-pwd' } };
+      }
+      return handleRouteSwitch(to, from);
+    }
 
     // if it is login route when logged in, then switch to the root page
     if (to.name === loginRoute && isLogin) {
@@ -85,6 +96,17 @@ async function initRoute(to: RouteLocationNormalized): Promise<RouteLocationRaw 
   }
 
   const isLogin = Boolean(localStg.get('token'));
+  const mustChangePassword = localStg.get('mustChangePassword') === 'Y';
+
+  if (isLogin && mustChangePassword) {
+    const loginRoute: RouteKey = 'login';
+    const module = String(to.params.module || '');
+    if (!(to.name === loginRoute && module === 'force-change-pwd')) {
+      return { name: loginRoute, params: { module: 'force-change-pwd' } };
+    }
+    routeStore.onRouteSwitchWhenNotLoggedIn();
+    return null;
+  }
 
   if (!isLogin) {
     // if the user is not logged in and the route is a constant route but not the "not-found" route, then it is allowed to access.

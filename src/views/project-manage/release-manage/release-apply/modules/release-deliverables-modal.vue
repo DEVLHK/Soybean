@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { useMessage } from 'naive-ui';
-import { fetchAddCommonCode, fetchGetReleaseEnvCodeOptions } from '@/service/api/common-code';
+import {
+  fetchAddCommonCode,
+  fetchGetCommonCodeOptions,
+  fetchGetReleaseEnvCodeOptions
+} from '@/service/api/common-code';
 import type { CommonCodeItem } from '@/service/api/common-code';
 import {
   fetchGetReleaseDetail,
   fetchSaveReleaseDeliverables,
+  fetchDownloadDeliverableFile,
   fetchUploadDeliverableFile,
   fetchAddKmsNamespace,
   fetchGetKmsConfig,
@@ -28,7 +33,12 @@ import {
   emptyDbInfo,
   emptyDbOptions,
   nacosGroupSelectionError,
-  normalizeDbOption
+  normalizeDbOption,
+  releaseScriptNameError as checkReleaseScriptName,
+  rollbackScriptNameError,
+  highlightInvalidScriptName,
+  scriptContentNameError,
+  scriptTypeSelectionError
 } from '../shared/db-info';
 import type { DbFieldKey, OptionFieldKey } from '../shared/db-info';
 import { k8sReleaseUrlError } from '../shared/k8s-info';
@@ -106,7 +116,10 @@ function buildFilesList(type: string, fileMap: FileMap): Api.ReleaseManage.Deliv
   const out: Api.ReleaseManage.DeliverableFileRef[] = [];
   fileSlotsOf(type).forEach(slot => {
     const f = fileMap[slot.role];
-    if (f) out.push(f);
+    if (f) {
+      const { contentWarning, ...rest } = f;
+      out.push(rest);
+    }
   });
   return out;
 }
@@ -276,6 +289,7 @@ const nsModalVisible = ref(false);
 const nsSaving = ref(false);
 const nsTargetRowKey = ref<number | null>(null);
 const nsDraft = ref('');
+const nsForm = ref({ cnDescription: '', enDescription: '' });
 
 const namespaceOptions = computed(() => kmsNamespaces.value.map(v => ({ label: v, value: v })));
 const targetEnv = computed(() => detail.value?.targetEnv || '');
@@ -374,7 +388,39 @@ function openNamespaceModal(rowKey?: number) {
   if (!envCodeTypes.value.kms) loadKms();
   nsTargetRowKey.value = rowKey ?? null;
   nsDraft.value = '';
+  nsForm.value = { cnDescription: '', enDescription: '' };
+  enDescChineseWarned.value.ns = false;
   nsModalVisible.value = true;
+}
+
+const DESC_CHINESE_RE =
+  /[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff01-\uff0f\uff1a-\uff20\uff3b-\uff40\uff5b-\uff65]/;
+
+function hasChineseText(value?: string | null) {
+  return DESC_CHINESE_RE.test(value || '');
+}
+
+function stripChineseText(value: string) {
+  return (value || '').replace(new RegExp(DESC_CHINESE_RE.source, 'g'), '');
+}
+
+const enDescChineseWarned = ref({ image: false, app: false, ns: false, db: false });
+
+function requiredDescError(cn: string, en: string) {
+  if (!(cn || '').trim()) return '请填写中文说明';
+  if (!(en || '').trim()) return '请填写英文说明';
+  if (hasChineseText(en)) return '英文说明不能输入中文';
+  return '';
+}
+
+function onEnglishDescInput(kind: 'image' | 'app' | 'ns' | 'db', value: string) {
+  const text = value || '';
+  enDescChineseWarned.value[kind] = hasChineseText(text);
+  const cleaned = stripChineseText(text);
+  if (kind === 'image') imageForm.value.enDescription = cleaned;
+  else if (kind === 'app') appForm.value.enDescription = cleaned;
+  else if (kind === 'ns') nsForm.value.enDescription = cleaned;
+  else dbAddForm.value.enDescription = cleaned;
 }
 
 async function saveNamespace() {
@@ -391,13 +437,20 @@ async function saveNamespace() {
     message.warning(EMPTY_ENV_MSG);
     return;
   }
+  const nsDescErr = requiredDescError(nsForm.value.cnDescription, nsForm.value.enDescription);
+  if (nsDescErr) {
+    message.warning(nsDescErr);
+    return;
+  }
   nsSaving.value = true;
   const context = optionContext.value;
   const { data, error } = await fetchAddKmsNamespace({
     projectId: projectId.value,
     namespace: ns,
     targetEnv: targetEnv.value,
-    releaseId: detail.value?.id
+    releaseId: detail.value?.id,
+    cnDescription: nsForm.value.cnDescription.trim(),
+    enDescription: nsForm.value.enDescription.trim()
   });
   nsSaving.value = false;
   if (error || !data || context !== optionContext.value) return;
@@ -476,6 +529,7 @@ function openAppModal(rowKey?: number) {
     cnDescription: '',
     enDescription: ''
   };
+  enDescChineseWarned.value.app = false;
   appModalVisible.value = true;
 }
 
@@ -483,6 +537,11 @@ async function saveAppCode() {
   const code = appForm.value.code.trim();
   if (!code) {
     message.warning('请填写 App Name');
+    return;
+  }
+  const appDescErr = requiredDescError(appForm.value.cnDescription, appForm.value.enDescription);
+  if (appDescErr) {
+    message.warning(appDescErr);
     return;
   }
   if (!targetEnv.value) {
@@ -499,8 +558,8 @@ async function saveAppCode() {
     targetEnv: targetEnv.value,
     releaseProjectId: projectId.value,
     code,
-    cnDescription: appForm.value.cnDescription.trim() || code,
-    enDescription: appForm.value.enDescription.trim() || code,
+    cnDescription: appForm.value.cnDescription.trim(),
+    enDescription: appForm.value.enDescription.trim(),
     sort: 0,
     status: 1
   });
@@ -536,11 +595,12 @@ function openImageModal(rowKey?: number) {
   if (!envCodeTypes.value.image) loadImageCodes();
   imageTargetRowKey.value = rowKey ?? null;
   imageForm.value = {
-    projectId: projectId.value || '*',
+    projectId: projectId.value,
     code: '',
     cnDescription: '',
     enDescription: ''
   };
+  enDescChineseWarned.value.image = false;
   imageModalVisible.value = true;
 }
 
@@ -550,22 +610,31 @@ async function saveImageCode() {
     message.warning('请填写镜像名');
     return;
   }
+  const imageDescErr = requiredDescError(imageForm.value.cnDescription, imageForm.value.enDescription);
+  if (imageDescErr) {
+    message.warning(imageDescErr);
+    return;
+  }
   if (!targetEnv.value) {
     message.warning(EMPTY_ENV_MSG);
+    return;
+  }
+  if (!projectId.value) {
+    message.warning('当前项目为空，无法添加镜像');
     return;
   }
   const context = optionContext.value;
   imageSaving.value = true;
   const { error } = await fetchAddCommonCode({
-    projectId: imageForm.value.projectId || '*',
+    projectId: projectId.value,
     type: IMAGE_CODE_TYPE,
     splitByEnv: true,
     releaseId: detail.value?.id,
     targetEnv: targetEnv.value,
     releaseProjectId: projectId.value,
     code,
-    cnDescription: imageForm.value.cnDescription.trim() || code,
-    enDescription: imageForm.value.enDescription.trim() || code,
+    cnDescription: imageForm.value.cnDescription.trim(),
+    enDescription: imageForm.value.enDescription.trim(),
     sort: 0,
     status: 1
   });
@@ -588,11 +657,61 @@ function onDockerPartChange(row: Row) {
   row.deliverableId = joinDockerId(row.imageName, row.imageTag, row.rollbackTag);
 }
 
+function releaseScriptNameError(row: Row, role: string, fileName: string) {
+  if (row.deliverableType !== 'db') return '';
+  if (role === 'update') return checkReleaseScriptName(row.dbInfo?.scriptType, fileName);
+  if (role === 'rollback') return rollbackScriptNameError(fileName, row.dbInfo?.scriptType);
+  return '';
+}
+
+const releaseFormatVisible = ref(false);
+const releaseFormatType = ref('DML');
+const releaseFormatFileName = ref('');
+const releaseFormatRole = ref('update');
+const releaseContentError = ref('');
+const releaseFormatNameParts = computed(() =>
+  highlightInvalidScriptName(releaseFormatRole.value, releaseFormatType.value, releaseFormatFileName.value)
+);
+
+function openReleaseFormatDialog(row: Row, fileName = '', role = 'update', contentError = '') {
+  releaseFormatType.value = (row.dbInfo?.scriptType || 'DML').trim().toUpperCase() || 'DML';
+  releaseFormatFileName.value = fileName;
+  releaseFormatRole.value = role;
+  releaseContentError.value = contentError;
+  releaseFormatVisible.value = true;
+}
+
+async function refreshContentWarnings(list: Row[]) {
+  for (const row of list) {
+    if (row.deliverableType !== 'db') continue;
+    for (const role of ['update', 'rollback'] as const) {
+      const file = row.fileMap[role];
+      if (!file?.fileId) continue;
+      const { data, error } = await fetchDownloadDeliverableFile(file.fileId);
+      if (error || !data) continue;
+      const blob = data as Blob;
+      if (blob.type && blob.type.includes('application/json')) continue;
+      const sqlText = await blob.text();
+      file.contentWarning = scriptContentNameError(role, file.originalName, sqlText) || undefined;
+    }
+  }
+}
+
 async function onPickFile(row: Row, role: Api.ReleaseManage.DeliverableFileRole, ev: Event) {
   const input = ev.target as HTMLInputElement | null;
   const file = input?.files?.[0];
   if (input) input.value = '';
   if (!file || !row.mine) return;
+  const nameErr = releaseScriptNameError(row, role, file.name);
+  if (nameErr) {
+    openReleaseFormatDialog(row, file.name, role);
+    return;
+  }
+  let contentWarning = '';
+  if (row.deliverableType === 'db' && (role === 'update' || role === 'rollback')) {
+    const sqlText = await file.text();
+    contentWarning = scriptContentNameError(role, file.name, sqlText);
+  }
   row.uploadingRole = role;
   const { data, error } = await fetchUploadDeliverableFile({
     projectId: projectId.value,
@@ -609,7 +728,8 @@ async function onPickFile(row: Row, role: Api.ReleaseManage.DeliverableFileRole,
     fileId: data.fileId,
     fileRole: data.fileRole,
     originalName: data.originalName,
-    fileSize: data.fileSize
+    fileSize: data.fileSize,
+    contentWarning: contentWarning || undefined
   };
   row.files = buildFilesList(row.deliverableType, row.fileMap);
   if (row.deliverableType !== 'k8s') {
@@ -678,11 +798,85 @@ function toRow(d: Api.ReleaseManage.Deliverable, applicantId: number): Row {
   };
 }
 
+const deliverableBaseline = ref('');
+let allowDeliverableClose = false;
+
+function snapshotDeliverables() {
+  return JSON.stringify(
+    rows.value.map(r => ({
+      id: r.id,
+      deliverableType: r.deliverableType || '',
+      deliverableId: r.deliverableId || '',
+      imageName: r.imageName || '',
+      imageTag: r.imageTag || '',
+      rollbackTag: r.rollbackTag || '',
+      appName: r.appName || '',
+      versionName: r.versionName || '',
+      versionNumber: r.versionNumber || '',
+      iosDownloadUrl: r.iosDownloadUrl || '',
+      androidDownloadUrl: r.androidDownloadUrl || '',
+      k8sNamespace: r.k8sNamespace || '',
+      dbInfo: r.dbInfo || null,
+      nacosGroup: r.nacosGroup || '',
+      kms: r.kms || null,
+      kmsEdit: Boolean(r.kmsEdit),
+      files: Object.entries(r.fileMap || {})
+        .map(([role, f]) => [role, f?.fileId ?? null, f?.originalName || ''])
+        .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+      changeDesc: r.changeDesc || '',
+      sopChapter: r.sopChapter || '',
+      plannedTime: r.plannedTime || '',
+      remark: r.remark || '',
+      relatedBugIds: [...(r.relatedBugIds || [])],
+      relatedReqIds: [...(r.relatedReqIds || [])]
+    }))
+  );
+}
+
+function hasUnsavedDeliverableChanges() {
+  if (loading.value || !detail.value) return false;
+  return snapshotDeliverables() !== deliverableBaseline.value;
+}
+
+function closeDeliverablesModal() {
+  allowDeliverableClose = true;
+  visible.value = false;
+}
+
+function requestCancelDeliverables() {
+  if (saving.value) return;
+  if (!hasUnsavedDeliverableChanges()) {
+    closeDeliverablesModal();
+    return;
+  }
+  window.$dialog?.warning({
+    title: '取消编辑',
+    content: '当前有已填写且尚未保存的内容，取消后这些内容将不会保存。确认取消吗？',
+    positiveText: '确认取消',
+    negativeText: '继续编辑',
+    onPositiveClick: () => closeDeliverablesModal()
+  });
+}
+
+function onDeliverablesShowUpdate(show: boolean) {
+  if (show) {
+    visible.value = true;
+    return;
+  }
+  if (allowDeliverableClose) {
+    visible.value = false;
+    return;
+  }
+  requestCancelDeliverables();
+}
+
 let detailLoadSeq = 0;
 watch(visible, async show => {
   detailLoadSeq += 1;
   const openSeq = detailLoadSeq;
   if (!show) {
+    allowDeliverableClose = false;
+    deliverableBaseline.value = '';
     (Object.keys(optionSeq) as OptionGroup[]).forEach(group => {
       optionSeq[group] += 1;
     });
@@ -715,7 +909,9 @@ watch(visible, async show => {
   }
   detail.value = data;
   rows.value = data.deliverables.map(d => toRow(d, data.applicantId));
-  await Promise.all([loadImageCodes(), loadAppCodes(), loadKms(), loadDbOptions()]);
+  void refreshContentWarnings(rows.value);
+  deliverableBaseline.value = snapshotDeliverables();
+  await Promise.all([loadImageCodes(), loadAppCodes(), loadKms(), loadDbOptions(), loadScriptTypeOptions()]);
 });
 
 /** 交付物计划时间自动取发版单的发版日期与窗口开始时间；无窗口时只有日期 */
@@ -768,6 +964,16 @@ function addRow() {
 }
 
 const canCopyDeliverable = computed(() => hasAuth(RELEASE_PERMS.COPY_DELIVERABLE));
+const canAddDeliverable = computed(() => hasAuth(RELEASE_PERMS.ADD_DELIVERABLE));
+const canDeleteDeliverable = computed(() => hasAuth(RELEASE_PERMS.DELETE_DELIVERABLE));
+const canSaveDeliverable = computed(() => hasAuth(RELEASE_PERMS.SAVE_DELIVERABLE));
+const canAddImage = computed(() => hasAuth(RELEASE_PERMS.ADD_IMAGE));
+const canAddApp = computed(() => hasAuth(RELEASE_PERMS.ADD_APP));
+const filePermissions = computed(() => ({
+  download: hasAuth(RELEASE_PERMS.DOWNLOAD_DELIVERABLE_FILE),
+  reupload: hasAuth(RELEASE_PERMS.REUPLOAD_DELIVERABLE_FILE),
+  remove: hasAuth(RELEASE_PERMS.REMOVE_DELIVERABLE_FILE)
+}));
 const copyDeliverableDisabled = computed(
   () => loading.value || saving.value || !detail.value || !['draft', 'rejected'].includes(detail.value.status)
 );
@@ -779,18 +985,69 @@ async function copyRow(key: number) {
   const source = rows.value[index];
   if (!source.mine) return;
   const copied = createRow();
+  copied.deliverableType = source.deliverableType || '';
+  copied.sopChapter = source.sopChapter || (copied.deliverableType ? props.dict.chapterOf(copied.deliverableType) : '');
   copied.changeDesc = source.changeDesc || '';
   copied.relatedBugIds = [...(source.relatedBugIds || [])];
   copied.relatedReqIds = [...(source.relatedReqIds || [])];
   copied.plannedTime = source.plannedTime || defaultPlannedTime();
   copied.copied = true;
-  rows.value.splice(index + 1, 0, copied);
+  rows.value.unshift(copied);
   await nextTick();
   const el = document.querySelector<HTMLElement>(`[data-deliverable-key="${copied.key}"]`);
   el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
+function hasText(value?: string | null) {
+  return Boolean((value || '').trim());
+}
+
+/** 切换类型后会被清掉的内容：不含变更说明、关联缺陷号、关联需求编号 */
+function hasTypeSpecificContent(row: Row) {
+  const texts = [
+    row.deliverableId,
+    row.imageName,
+    row.imageTag,
+    row.rollbackTag,
+    row.appName,
+    row.versionName,
+    row.versionNumber,
+    row.iosDownloadUrl,
+    row.androidDownloadUrl,
+    row.k8sNamespace,
+    row.nacosGroup,
+    row.kms?.cluster,
+    row.kms?.secretPath,
+    row.kms?.gitlabPath,
+    row.dbInfo?.dbIp,
+    row.dbInfo?.dbName,
+    row.dbInfo?.schemaName,
+    row.dbInfo?.execUser
+  ];
+  if (texts.some(hasText)) return true;
+  const scriptType = (row.dbInfo?.scriptType || '').trim();
+  if (row.deliverableType === 'db' && scriptType && scriptType !== 'DML') return true;
+  if (Object.values(row.fileMap || {}).some(Boolean)) return true;
+  return (row.files || []).length > 0;
+}
+
 function changeRowType(row: Row, t: string) {
+  if (!row.mine) return;
+  if (row.deliverableType === t) return;
+  if (hasTypeSpecificContent(row)) {
+    window.$dialog?.warning({
+      title: '切换交付物类型',
+      content: '切换后未保存的内容会消失',
+      positiveText: '确认',
+      negativeText: '取消',
+      onPositiveClick: () => applyRowType(row, t)
+    });
+    return;
+  }
+  applyRowType(row, t);
+}
+
+function applyRowType(row: Row, t: string) {
   if (!row.mine) return;
   if (row.deliverableType !== t) {
     Object.values(row.fileMap).forEach(f => cleanupTempFile(f?.fileId));
@@ -853,6 +1110,18 @@ function updateRowField(
 }
 
 const dbOptions = ref<Api.ReleaseManage.DbOptionMap>(emptyDbOptions());
+const scriptTypeOptions = ref<Api.ReleaseManage.DbOption[]>([]);
+
+async function loadScriptTypeOptions() {
+  const { data, error } = await fetchGetCommonCodeOptions('DB_SCRIPT_TYPE', '*');
+  if (error) return;
+  scriptTypeOptions.value = (data || []).map(item => ({
+    value: item.code,
+    cnDescription: item.cnDescription || '',
+    enDescription: item.enDescription || ''
+  }));
+}
+
 const dbAddPermissions = computed<Record<OptionFieldKey, boolean>>(() => ({
   nacosGroup: hasAuth(RELEASE_PERMS.ADD_NACOS_GROUP),
   dbIp: hasAuth(RELEASE_PERMS.ADD_DB_IP),
@@ -866,6 +1135,7 @@ const dbAddField = ref<OptionFieldKey>('dbIp');
 const dbAddRowKey = ref<number | null>(null);
 const dbAddError = ref('');
 const dbAddForm = ref({ value: '', cnDescription: '', enDescription: '' });
+const dbOptionTypes = ref<Record<string, string>>({});
 const dbAddMeta = computed(() => OPTION_FIELDS.find(f => f.key === dbAddField.value)!);
 
 async function loadDbOptions() {
@@ -876,6 +1146,7 @@ async function loadDbOptions() {
   const { data, error } = await fetchGetDbOptions(pid, targetEnv.value, detail.value?.id);
   if (current() && !error && data) {
     dbOptions.value = { ...emptyDbOptions(), ...data.options };
+    dbOptionTypes.value = { ...data.types };
     for (const f of OPTION_FIELDS) envMappingErrors.value[f.key] = data.mappingErrors?.[f.key] || '';
   }
 }
@@ -888,6 +1159,7 @@ function openDbAdd(row: Row, field: OptionFieldKey) {
   dbAddRowKey.value = row.key;
   dbAddForm.value = { value: '', cnDescription: '', enDescription: '' };
   dbAddError.value = '';
+  enDescChineseWarned.value.db = false;
   dbAddVisible.value = true;
 }
 
@@ -920,12 +1192,13 @@ async function saveDbOption() {
     const pid = projectId.value;
     const env = targetEnv.value;
     const context = optionContext.value;
+    const savedValue = form.value.trim();
     const { data, error } = await fetchAddDbOption({
       projectId: pid,
       targetEnv: env,
       releaseId: detail.value?.id,
       type: DB_OPTION_TYPES[field],
-      value: form.value.trim(),
+      value: savedValue,
       cnDescription: form.cnDescription.trim(),
       enDescription: form.enDescription.trim()
     });
@@ -964,15 +1237,13 @@ watch(
     dbAddVisible.value = false;
     envCodeTypes.value = {};
     envMappingErrors.value = {};
-    Promise.all([loadImageCodes(), loadAppCodes(), loadKms(), loadDbOptions()]);
+    Promise.all([loadImageCodes(), loadAppCodes(), loadKms(), loadDbOptions(), loadScriptTypeOptions()]);
   },
   { flush: 'sync' }
 );
 
 const dbAddTitle = computed(() =>
-  dbAddField.value === 'nacosGroup'
-    ? '添加 Nacos Config Group'
-    : `添加${dbAddMeta.value.label}（${dbAddMeta.value.en}）`
+  dbAddField.value === 'nacosGroup' ? '快捷添加 Nacos Group 下拉项' : `快捷添加${dbAddMeta.value.label}下拉项`
 );
 
 const dbAddPlaceholder = computed(() => dbAddMeta.value.placeholder);
@@ -992,6 +1263,11 @@ function changeOptionField(row: Row, field: OptionFieldKey, value: string) {
     return;
   }
   updateDbField(row, field, value);
+}
+
+function updateScriptType(row: Row, value: string) {
+  if (!row.mine || row.deliverableType !== 'db') return;
+  row.dbInfo = { ...copyDbInfo(row.dbInfo), scriptType: value };
 }
 
 function updateDbField(row: Row, field: DbFieldKey, value: string) {
@@ -1070,7 +1346,13 @@ async function save() {
         break;
       }
       fileSlotsOf(d.deliverableType)
-        .filter(slot => !slot.optional && !d.fileMap[slot.role])
+        .filter(slot => {
+          const ddlRollback =
+            d.deliverableType === 'db' &&
+            slot.role === 'rollback' &&
+            (d.dbInfo?.scriptType || 'DML').trim().toUpperCase() === 'DDL';
+          return !slot.optional && !ddlRollback && !d.fileMap[slot.role];
+        })
         .forEach(slot => missingFields.push(slot.label));
     } else if (d.deliverableType === KMS_TYPE) {
       missingFields.push(...kmsMissing(kmsStateOf(d)));
@@ -1079,6 +1361,14 @@ async function save() {
     }
     if (d.deliverableType === 'k8s' && !d.deliverableId?.trim()) missingFields.push('GitLab仓库发布地址');
     if (!d.changeDesc?.trim()) missingFields.push('变更说明');
+    if (
+      /[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff01-\uff0f\uff1a-\uff20\uff3b-\uff40\uff5b-\uff65]/.test(
+        d.changeDesc || ''
+      )
+    ) {
+      formErr.value = `${prefix}变更说明不能输入中文`;
+      break;
+    }
     if (d.deliverableType === 'db') missingFields.push(...dbMissing(d.dbInfo));
     if (d.deliverableType === 'nacos' && !d.nacosGroup?.trim()) missingFields.push('Group');
     if (missingFields.length > 0) {
@@ -1090,7 +1380,15 @@ async function save() {
       break;
     }
     if (d.deliverableType === 'db') {
-      const dbErr = dbFormatError(d.dbInfo) || dbSelectionError(d.dbInfo, d.originalDbInfo, dbOptions.value);
+      const releaseName = d.fileMap.update?.originalName || '';
+      const dbErr =
+        dbFormatError(d.dbInfo) ||
+        dbSelectionError(d.dbInfo, d.originalDbInfo, dbOptions.value) ||
+        scriptTypeSelectionError(d.dbInfo?.scriptType, scriptTypeOptions.value) ||
+        (releaseName ? checkReleaseScriptName(d.dbInfo?.scriptType, releaseName) : '') ||
+        (d.fileMap.rollback?.originalName
+          ? rollbackScriptNameError(d.fileMap.rollback.originalName, d.dbInfo?.scriptType)
+          : '');
       if (dbErr) {
         formErr.value = `${prefix}（DB Script）${dbErr}`;
         break;
@@ -1145,31 +1443,34 @@ async function save() {
   sessionUploadedIds.value.clear();
   message.success(`${detail.value.reqNo} 的交付物已保存`);
   const id = detail.value.id;
-  visible.value = false;
+  closeDeliverablesModal();
   emit('saved', id);
 }
 </script>
 
 <template>
   <NModal
-    v-model:show="visible"
+    :show="visible"
     preset="card"
     class="release-deliverables-modal"
+    @update:show="onDeliverablesShowUpdate"
     style="width: min(1000px, 94vw); max-height: 90vh; display: flex; flex-direction: column"
     :segmented="{ content: true, footer: 'soft' }"
     content-style="flex: 1; min-height: 0; overflow-y: auto; padding: 14px 18px;"
     footer-style="padding: 12px 18px;"
+    :mask-closable="false"
   >
     <template #header>
       <div class="flex-y-center gap-8px">
         <span>编辑交付物</span>
-        <NTag v-if="detail" size="small" :bordered="false">{{ detail.reqNo }}</NTag>
-        <NTag v-if="detail" size="small" :type="detail.status === 'rejected' ? 'error' : 'default'">
+        <span v-if="detail" class="rdm-reqno">{{ detail.reqNo }}</span>
+        <span
+          v-if="detail"
+          class="rdm-status"
+          :class="detail.status === 'rejected' ? 'rdm-status--rejected' : 'rdm-status--draft'"
+        >
+          <i class="rdm-status-dot" />
           {{ dict.label('RELEASE_STATUS', detail.status) }}
-        </NTag>
-        <span class="ml-auto mr-8px text-12px font-400 text-#94a3b8">
-          <span class="text-#d03050">*</span>
-          为必填项
         </span>
       </div>
     </template>
@@ -1179,7 +1480,15 @@ async function save() {
         多人协作：你可以新增交付物，并编辑或删除自己提交的交付物；其他人提交的交付物只能查看。保存时只更新你本人提交的交付物。
       </NAlert>
       <div class="mb-10px flex-y-center gap-10px">
-        <NButton size="small" dashed type="primary" :disabled="loading || !detail" @click="addRow()">
+        <NButton
+          v-if="canAddDeliverable"
+          size="small"
+          round
+          dashed
+          type="primary"
+          :disabled="loading || !detail"
+          @click="addRow()"
+        >
           + 新增交付物
         </NButton>
         <span class="text-12px text-#94a3b8">
@@ -1204,10 +1513,15 @@ async function save() {
             :namespace-options="namespaceOptions"
             :can-add-namespace="canAddNamespace"
             :db-options="dbOptions"
+            :script-type-options="scriptTypeOptions"
             :db-add-permissions="dbAddPermissions"
             :kms-duplicated="duplicatedKmsKeys.has(d.key)"
             :can-copy="canCopyDeliverable"
             :copy-disabled="copyDeliverableDisabled"
+            :can-delete="canDeleteDeliverable"
+            :can-add-image="canAddImage"
+            :can-add-app="canAddApp"
+            :file-permissions="filePermissions"
             @copy="copyRow(d.key)"
             @remove="removeRow(d.key)"
             @change-type="(v: string) => changeRowType(d, v)"
@@ -1217,6 +1531,7 @@ async function save() {
             @quick-add-namespace="openNamespaceModal(d.key)"
             @kms-change="patch => onKmsChange(d, patch)"
             @db-change="(field, v) => changeOptionField(d, field, v)"
+            @script-type-change="v => updateScriptType(d, v)"
             @db-add="field => openDbAdd(d, field)"
             @kms-toggle-edit="v => onKmsToggleEdit(d, v)"
             @mobile-change="onMobilePartChange(d)"
@@ -1241,8 +1556,10 @@ async function save() {
             :namespace-options="namespaceOptions"
             :can-add-namespace="canAddNamespace"
             :db-options="dbOptions"
+            :script-type-options="scriptTypeOptions"
             :db-add-permissions="dbAddPermissions"
             :kms-duplicated="duplicatedKmsKeys.has(d.key)"
+            :file-permissions="filePermissions"
           />
         </template>
       </div>
@@ -1253,10 +1570,18 @@ async function save() {
 
     <template #footer>
       <div class="flex-y-center gap-8px">
-        <span class="text-12px text-#64748b">保存后将按全单交付物自动汇总交付类型与 SOP 章节</span>
         <div class="flex-1" />
-        <NButton @click="visible = false">取消</NButton>
-        <NButton type="primary" :loading="saving" :disabled="loading || !detail" @click="save">保存交付物</NButton>
+        <NButton round @click="requestCancelDeliverables">取消</NButton>
+        <NButton
+          v-if="canSaveDeliverable"
+          round
+          type="primary"
+          :loading="saving"
+          :disabled="loading || !detail"
+          @click="save"
+        >
+          保存交付物
+        </NButton>
       </div>
     </template>
   </NModal>
@@ -1265,35 +1590,50 @@ async function save() {
     v-model:show="dbAddVisible"
     preset="card"
     :title="dbAddTitle"
-    style="width: min(440px, 92vw)"
+    style="width: min(460px, 92vw)"
     :segmented="{ content: true, footer: 'soft' }"
     :mask-closable="!dbAddSaving"
   >
     <NForm label-placement="top" size="small" :show-feedback="false" class="flex-col gap-12px">
-      <NFormItem :label="dbAddMeta.label" required>
-        <NInput v-model:value="dbAddForm.value" :placeholder="dbAddPlaceholder" />
+      <div class="grid-2">
+        <NFormItem label="字典类型 Type">
+          <NInput
+            :value="dbOptionTypes[dbAddField] || DB_OPTION_TYPES[dbAddField]"
+            :placeholder="targetEnv ? '加载中' : '请先选择目标环境'"
+            disabled
+          />
+        </NFormItem>
+        <NFormItem label="归属范围">
+          <NInput :value="projectId ? `当前项目（${projectId}）` : ''" disabled />
+        </NFormItem>
+      </div>
+      <NFormItem :label="`${dbAddMeta.label} Code`" required>
+        <NInput v-model:value="dbAddForm.value" :placeholder="dbAddPlaceholder" @keyup.enter="saveDbOption" />
       </NFormItem>
       <div class="text-12px text-#94a3b8">
         最多 32 个字符
         <template v-if="dbAddField === 'dbIp'">，超长的 IPv6 会自动压缩</template>
         <template v-if="dbAddField === 'nacosGroup'">，可使用字母、数字、点、冒号、下划线和连字符</template>
       </div>
-      <NFormItem label="中文描述" required>
-        <NInput v-model:value="dbAddForm.cnDescription" placeholder="请输入中文描述" />
+      <NFormItem label="中文说明" required>
+        <NInput v-model:value="dbAddForm.cnDescription" maxlength="255" placeholder="请输入中文说明" />
       </NFormItem>
-      <NFormItem label="英文描述" required>
+      <NFormItem label="英文说明" required>
         <NInput
-          v-model:value="dbAddForm.enDescription"
-          placeholder="Enter English description"
+          :value="dbAddForm.enDescription"
+          maxlength="255"
+          placeholder="请输入英文说明，不能输入中文"
+          @update:value="(v: string) => onEnglishDescInput('db', v)"
           @keyup.enter="saveDbOption"
         />
+        <div v-if="enDescChineseWarned.db" class="mt-4px text-12px text-#d03050">英文说明不能输入中文</div>
       </NFormItem>
       <NAlert v-if="dbAddError" type="error" :show-icon="false">{{ dbAddError }}</NAlert>
     </NForm>
     <template #footer>
       <div class="flex justify-end gap-8px">
-        <NButton size="small" :disabled="dbAddSaving" @click="dbAddVisible = false">取消</NButton>
-        <NButton size="small" type="primary" :loading="dbAddSaving" @click="saveDbOption">保存并选中</NButton>
+        <NButton round size="small" :disabled="dbAddSaving" @click="dbAddVisible = false">取消</NButton>
+        <NButton round size="small" type="primary" :loading="dbAddSaving" @click="saveDbOption">保存并刷新下拉</NButton>
       </div>
     </template>
   </NModal>
@@ -1314,7 +1654,7 @@ async function save() {
           <NInput :value="`当前项目（${projectId}）`" disabled />
         </NFormItem>
       </div>
-      <NFormItem label="K8s Namespace" required>
+      <NFormItem label="K8s Namespace Code" required>
         <NInput
           v-model:value="nsDraft"
           maxlength="32"
@@ -1324,12 +1664,24 @@ async function save() {
         />
       </NFormItem>
       <div v-if="nsDraftError" class="text-12px text-#d03050">{{ nsDraftError }}</div>
-      <div class="text-12px text-#94a3b8">Namespace 按当前项目和发版单目标环境保存；添加后会自动选中。</div>
+      <NFormItem label="中文说明" required>
+        <NInput v-model:value="nsForm.cnDescription" maxlength="255" placeholder="请输入中文说明" />
+      </NFormItem>
+      <NFormItem label="英文说明" required>
+        <NInput
+          :value="nsForm.enDescription"
+          maxlength="255"
+          placeholder="请输入英文说明，不能输入中文"
+          @update:value="(v: string) => onEnglishDescInput('ns', v)"
+        />
+        <div v-if="enDescChineseWarned.ns" class="mt-4px text-12px text-#d03050">英文说明不能输入中文</div>
+      </NFormItem>
     </NForm>
     <template #footer>
       <div class="flex justify-end gap-8px">
-        <NButton size="small" @click="nsModalVisible = false">取消</NButton>
+        <NButton round size="small" @click="nsModalVisible = false">取消</NButton>
         <NButton
+          round
           size="small"
           type="primary"
           :loading="nsSaving"
@@ -1354,13 +1706,7 @@ async function save() {
           <NInput :value="envCodeTypes.image || ''" :placeholder="targetEnv ? '加载中' : '请先选择目标环境'" disabled />
         </NFormItem>
         <NFormItem label="归属范围">
-          <NSelect
-            v-model:value="imageForm.projectId"
-            :options="[
-              ...(projectId ? [{ label: `当前项目（${projectId}）`, value: projectId }] : []),
-              { label: '全局共享（*）', value: '*' }
-            ]"
-          />
+          <NInput :value="projectId ? `当前项目（${projectId}）` : ''" disabled />
         </NFormItem>
       </div>
       <NFormItem label="镜像名 Code" required>
@@ -1371,17 +1717,25 @@ async function save() {
           @keyup.enter="saveImageCode"
         />
       </NFormItem>
-      <NFormItem label="中文说明（可选）">
-        <NInput v-model:value="imageForm.cnDescription" maxlength="255" placeholder="留空则默认同镜像名" />
+      <NFormItem label="中文说明" required>
+        <NInput v-model:value="imageForm.cnDescription" maxlength="255" placeholder="请输入中文说明" />
       </NFormItem>
-      <NFormItem label="英文说明（可选）">
-        <NInput v-model:value="imageForm.enDescription" maxlength="255" placeholder="留空则默认同镜像名" />
+      <NFormItem label="英文说明" required>
+        <NInput
+          :value="imageForm.enDescription"
+          maxlength="255"
+          placeholder="请输入英文说明，不能输入中文"
+          @update:value="(v: string) => onEnglishDescInput('image', v)"
+        />
+        <div v-if="enDescChineseWarned.image" class="mt-4px text-12px text-#d03050">英文说明不能输入中文</div>
       </NFormItem>
     </NForm>
     <template #footer>
       <div class="flex justify-end gap-8px">
-        <NButton size="small" @click="imageModalVisible = false">取消</NButton>
-        <NButton size="small" type="primary" :loading="imageSaving" @click="saveImageCode">保存并刷新下拉</NButton>
+        <NButton round size="small" @click="imageModalVisible = false">取消</NButton>
+        <NButton round size="small" type="primary" :loading="imageSaving" @click="saveImageCode">
+          保存并刷新下拉
+        </NButton>
       </div>
     </template>
   </NModal>
@@ -1416,23 +1770,105 @@ async function save() {
           @keyup.enter="saveAppCode"
         />
       </NFormItem>
-      <NFormItem label="中文说明（可选）">
-        <NInput v-model:value="appForm.cnDescription" maxlength="255" placeholder="留空则默认同 App Name" />
+      <NFormItem label="中文说明" required>
+        <NInput v-model:value="appForm.cnDescription" maxlength="255" placeholder="请输入中文说明" />
       </NFormItem>
-      <NFormItem label="英文说明（可选）">
-        <NInput v-model:value="appForm.enDescription" maxlength="255" placeholder="留空则默认同 App Name" />
+      <NFormItem label="英文说明" required>
+        <NInput
+          :value="appForm.enDescription"
+          maxlength="255"
+          placeholder="请输入英文说明，不能输入中文"
+          @update:value="(v: string) => onEnglishDescInput('app', v)"
+        />
+        <div v-if="enDescChineseWarned.app" class="mt-4px text-12px text-#d03050">英文说明不能输入中文</div>
       </NFormItem>
     </NForm>
     <template #footer>
       <div class="flex justify-end gap-8px">
-        <NButton size="small" @click="appModalVisible = false">取消</NButton>
-        <NButton size="small" type="primary" :loading="appSaving" @click="saveAppCode">保存并刷新下拉</NButton>
+        <NButton round size="small" @click="appModalVisible = false">取消</NButton>
+        <NButton round size="small" type="primary" :loading="appSaving" @click="saveAppCode">保存并刷新下拉</NButton>
+      </div>
+    </template>
+  </NModal>
+
+  <NModal
+    v-model:show="releaseFormatVisible"
+    preset="card"
+    :title="
+      releaseContentError
+        ? releaseFormatRole === 'rollback'
+          ? '回滚脚本内容与文件名不一致'
+          : '发版脚本内容与文件名不一致'
+        : releaseFormatRole === 'rollback'
+          ? '回滚脚本格式不正确'
+          : '发版脚本格式不正确'
+    "
+    style="width: min(460px, 92vw)"
+    :segmented="{ content: true, footer: 'soft' }"
+  >
+    <div class="release-format-dialog">
+      <div v-if="releaseFormatFileName" class="release-format-dialog__file">
+        当前文件：
+        <span
+          v-for="(part, idx) in releaseFormatNameParts"
+          :key="idx"
+          :class="{ 'release-format-dialog__bad': part.bad && !releaseContentError }"
+        >
+          {{ part.text }}
+        </span>
+      </div>
+      <div v-if="releaseContentError" class="release-format-dialog__lead">{{ releaseContentError }}</div>
+      <div v-if="releaseFormatRole === 'rollback'" class="release-format-dialog__lead">
+        {{ releaseFormatType === 'DDL' ? 'DDL 回滚脚本文件名格式：' : '回滚脚本文件名格式：' }}
+        <span class="release-format-dialog__code">
+          {{
+            releaseFormatType === 'DDL'
+              ? '[tablename]_alter_rollback_[yyyyMMdd].sql'
+              : '[tablename]_insert_rollback_[yyyyMMdd].sql'
+          }}
+        </span>
+      </div>
+      <div v-else-if="releaseFormatType === 'DDL'" class="release-format-dialog__lead">
+        DDL 文件名格式：
+        <span class="release-format-dialog__code">[tablename]_alter_[yyyyMMdd].sql</span>
+      </div>
+      <div v-else class="release-format-dialog__lead">DML 文件名格式：</div>
+      <template v-if="releaseFormatRole !== 'rollback' && releaseFormatType !== 'DDL'">
+        <div class="release-format-dialog__code">[tablename]_delete_[yyyyMMdd].sql</div>
+        <div class="release-format-dialog__code">[tablename]_update_[yyyyMMdd].sql</div>
+        <div class="release-format-dialog__code">[tablename]_insert_[yyyyMMdd].sql</div>
+      </template>
+    </div>
+    <template #footer>
+      <div class="flex justify-end">
+        <NButton round size="small" type="primary" @click="releaseFormatVisible = false">知道了</NButton>
       </div>
     </template>
   </NModal>
 </template>
 
 <style scoped>
+.release-format-dialog {
+  font-size: 13px;
+  line-height: 1.6;
+  color: #1d1d1f;
+}
+.release-format-dialog__bad {
+  color: #d03050;
+}
+.release-format-dialog__file {
+  margin-bottom: 8px;
+  color: #515155;
+  word-break: break-all;
+}
+.release-format-dialog__lead {
+  margin-bottom: 8px;
+}
+.release-format-dialog__code {
+  font-family: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.7;
+}
 .grid-2,
 .grid-3,
 .grid-4 {
@@ -1674,5 +2110,369 @@ async function save() {
   .ro-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+</style>
+
+<!-- 编辑交付物 · 苹果风格（弹窗 teleport 到 body，使用非 scoped 样式，全部限定在 .release-deliverables-modal 内） -->
+<style>
+.release-deliverables-modal.n-card,
+.release-deliverables-modal {
+  --rdm-canvas: #f5f5f7;
+  --rdm-surface: #ffffff;
+  --rdm-surface-2: #f5f5f7;
+  --rdm-text: #1d1d1f;
+  --rdm-text-2: #515155;
+  --rdm-text-3: #636366;
+  --rdm-border: rgba(0, 0, 0, 0.08);
+  --rdm-border-strong: rgba(0, 0, 0, 0.14);
+  --rdm-accent: #0066cc;
+  --rdm-accent-text: #0066cc;
+  --rdm-accent-soft: rgba(0, 102, 204, 0.1);
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--rdm-canvas);
+  color: var(--rdm-text);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.18),
+    0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+.release-deliverables-modal .n-card-header {
+  padding: 14px 20px;
+  background: var(--rdm-surface);
+  border-bottom: 1px solid var(--rdm-border);
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
+}
+.release-deliverables-modal .n-card-header__main {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--rdm-text);
+}
+.release-deliverables-modal .n-card__content,
+.release-deliverables-modal .n-card-content {
+  background: var(--rdm-canvas);
+}
+.release-deliverables-modal .n-card__footer,
+.release-deliverables-modal .n-card-footer {
+  padding: 12px 18px;
+  background: var(--rdm-surface);
+  border-top: 1px solid var(--rdm-border);
+}
+.release-deliverables-modal .n-card__footer .text-12px,
+.release-deliverables-modal .n-card-footer .text-12px {
+  color: var(--rdm-text-3) !important;
+}
+.release-deliverables-modal .rdm-reqno {
+  font-family: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--rdm-text-2);
+}
+.release-deliverables-modal .rdm-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.release-deliverables-modal .rdm-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.release-deliverables-modal .rdm-status--draft {
+  color: #52525b;
+  background: rgba(113, 113, 122, 0.12);
+}
+.release-deliverables-modal .rdm-status--rejected {
+  color: #c41d1d;
+  background: rgba(255, 59, 48, 0.12);
+}
+.release-deliverables-modal .n-card-header__close {
+  border-radius: 50%;
+}
+/* 协作提示 */
+.release-deliverables-modal .n-alert {
+  border-radius: 10px;
+  background: rgba(0, 122, 255, 0.12);
+}
+.release-deliverables-modal .n-alert .n-alert-body__content {
+  color: #005bb5;
+  font-size: 12.5px;
+}
+.release-deliverables-modal .n-alert--error-type,
+.release-deliverables-modal .n-alert.n-alert--error {
+  background: rgba(255, 59, 48, 0.12);
+}
+.release-deliverables-modal .n-alert--error-type .n-alert-body__content,
+.release-deliverables-modal .n-alert.n-alert--error .n-alert-body__content {
+  color: #c41d1d;
+}
+/* 按钮 */
+.release-deliverables-modal .n-button {
+  border-radius: 999px;
+  font-weight: 600;
+}
+.release-deliverables-modal .n-button--primary-type:not(.n-button--dashed):not(.n-button--secondary) {
+  --n-color: #0066cc !important;
+  --n-color-hover: #0055b3 !important;
+  --n-color-pressed: #004499 !important;
+  --n-color-focus: #0066cc !important;
+}
+.release-deliverables-modal .n-button--primary-type.n-button--dashed {
+  --n-color: var(--rdm-accent-soft) !important;
+  --n-color-hover: var(--rdm-accent-soft) !important;
+  --n-color-pressed: var(--rdm-accent-soft) !important;
+  --n-text-color: var(--rdm-accent-text) !important;
+  --n-text-color-hover: var(--rdm-accent-text) !important;
+  --n-border: 1px dashed var(--rdm-accent) !important;
+  --n-border-hover: 1px dashed var(--rdm-accent) !important;
+  --n-border-pressed: 1px dashed var(--rdm-accent) !important;
+}
+.release-deliverables-modal .n-button--primary-type.n-button--secondary {
+  --n-color: var(--rdm-accent-soft) !important;
+  --n-color-hover: var(--rdm-accent-soft) !important;
+  --n-text-color: var(--rdm-accent-text) !important;
+  --n-text-color-hover: var(--rdm-accent-text) !important;
+  --n-border: 1px dashed var(--rdm-accent) !important;
+  --n-border-hover: 1px dashed var(--rdm-accent) !important;
+}
+.release-deliverables-modal .n-button--primary-type.n-button--text-type,
+.release-deliverables-modal .d-file-download {
+  --n-color: transparent !important;
+  --n-color-hover: transparent !important;
+  --n-color-pressed: transparent !important;
+  --n-text-color: var(--rdm-accent-text) !important;
+  --n-text-color-hover: var(--rdm-accent-text) !important;
+  background: transparent !important;
+  font-weight: 500;
+}
+.release-deliverables-modal .mb-10px > .text-12px {
+  color: var(--rdm-text-3) !important;
+}
+/* 交付物卡片 */
+.release-deliverables-modal .d-list {
+  gap: 10px;
+}
+.release-deliverables-modal .d-card {
+  padding: 12px 14px 14px;
+  border: 1px solid var(--rdm-border);
+  border-radius: 12px;
+  background: var(--rdm-surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+.release-deliverables-modal .d-card:hover {
+  border-color: var(--rdm-border-strong);
+}
+.release-deliverables-modal .d-card--readonly {
+  background: #fbfbfd;
+}
+.release-deliverables-modal .d-card-head {
+  padding-bottom: 0;
+  margin-bottom: 10px;
+  border-bottom: 0;
+}
+.release-deliverables-modal .d-idx {
+  min-width: 24px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid var(--rdm-border);
+  background: var(--rdm-surface-2);
+  color: var(--rdm-text-2);
+  font-family: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+}
+.release-deliverables-modal .d-sop {
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  color: #52525b;
+  background: rgba(113, 113, 122, 0.12);
+  font-weight: 600;
+}
+.release-deliverables-modal .d-submitter {
+  color: var(--rdm-text-3);
+}
+.release-deliverables-modal .d-card-head .n-tag {
+  border-radius: 999px;
+  background: rgba(113, 113, 122, 0.12);
+  color: #52525b;
+  font-weight: 600;
+}
+.release-deliverables-modal .d-label,
+.release-deliverables-modal .kms-label {
+  color: var(--rdm-text-2);
+  font-weight: 500;
+}
+.release-deliverables-modal .d-label-hint {
+  color: var(--rdm-text-3);
+}
+/* 输入控件 */
+.release-deliverables-modal .n-input,
+.release-deliverables-modal .n-base-selection {
+  --n-border-radius: 8px !important;
+  --n-color: var(--rdm-surface) !important;
+  --n-color-focus: var(--rdm-surface) !important;
+  --n-border: 1px solid var(--rdm-border-strong) !important;
+  --n-border-hover: 1px solid var(--rdm-accent) !important;
+  --n-border-focus: 1px solid var(--rdm-accent) !important;
+}
+.release-deliverables-modal .n-input.n-input--disabled,
+.release-deliverables-modal .n-base-selection.n-base-selection--disabled .n-base-selection-label {
+  --n-color-disabled: var(--rdm-surface-2) !important;
+  background-color: var(--rdm-surface-2) !important;
+}
+.release-deliverables-modal .n-base-selection .n-base-selection-tag,
+.release-deliverables-modal .n-tag {
+  border-radius: 999px;
+}
+.release-deliverables-modal .n-base-selection-tag-wrapper .n-tag {
+  background: var(--rdm-accent-soft);
+  color: var(--rdm-accent-text);
+  font-family: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, monospace;
+}
+/* KMS 面板 */
+.release-deliverables-modal .kms-panel {
+  padding: 12px;
+  border: 1px solid var(--rdm-border);
+  border-radius: 10px;
+  background: var(--rdm-surface-2);
+}
+.release-deliverables-modal .kms-panel .n-input,
+.release-deliverables-modal .kms-panel .n-base-selection {
+  --n-color: var(--rdm-surface) !important;
+  --n-color-focus: var(--rdm-surface) !important;
+}
+.release-deliverables-modal .n-switch.n-switch--active .n-switch__rail {
+  background: #0066cc;
+}
+/* 附件 */
+.release-deliverables-modal .d-file-drop {
+  height: 36px;
+  border-radius: 8px;
+  border-color: var(--rdm-border-strong);
+  background: var(--rdm-surface);
+  color: var(--rdm-accent-text);
+}
+.release-deliverables-modal .d-file-drop:hover {
+  border-color: var(--rdm-accent);
+  color: var(--rdm-accent-text);
+  background: var(--rdm-accent-soft);
+}
+.release-deliverables-modal .d-file-drop--readonly,
+.release-deliverables-modal .d-file-drop--readonly:hover {
+  color: var(--rdm-text-3);
+  background: var(--rdm-surface-2);
+  border-color: var(--rdm-border-strong);
+}
+.release-deliverables-modal .d-file-chip {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  min-height: 36px;
+  padding: 5px 10px;
+  border: 1px solid var(--rdm-border-strong);
+  border-radius: 8px;
+  background: var(--rdm-surface-2);
+}
+.release-deliverables-modal .d-file-info {
+  flex-wrap: wrap;
+}
+.release-deliverables-modal .d-file-name {
+  color: var(--rdm-accent-text);
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  word-break: break-all;
+}
+.release-deliverables-modal .d-file-size {
+  color: var(--rdm-text-3);
+}
+.release-deliverables-modal .d-file-actions {
+  justify-content: flex-end;
+  gap: 10px;
+}
+/* 卡片头部的文字按钮（复制 / 删除）：Naive 的 text 按钮没有 --text-type 类，按位置去掉底色 */
+.release-deliverables-modal .d-card-head .n-button {
+  background: transparent !important;
+  --n-color: transparent !important;
+  --n-color-hover: transparent !important;
+  --n-color-pressed: transparent !important;
+  --n-color-focus: transparent !important;
+  height: 24px;
+  padding: 0 2px;
+  font-weight: 500;
+}
+.release-deliverables-modal .d-card-head .n-button .n-button__border,
+.release-deliverables-modal .d-card-head .n-button .n-button__state-border {
+  display: none;
+}
+.release-deliverables-modal .d-card-head .n-button--primary-type {
+  --n-text-color: var(--rdm-accent-text) !important;
+  --n-text-color-hover: var(--rdm-accent-text) !important;
+  --n-text-color-pressed: var(--rdm-accent-text) !important;
+  color: var(--rdm-accent-text) !important;
+}
+.release-deliverables-modal .d-card-head .n-button--error-type {
+  --n-text-color: #c41d1d !important;
+  --n-text-color-hover: #c41d1d !important;
+  color: #c41d1d !important;
+}
+html.dark .release-deliverables-modal .d-card-head .n-button--error-type {
+  --n-text-color: #ff7a73 !important;
+  color: #ff7a73 !important;
+}
+.release-deliverables-modal .d-file-reupload {
+  color: var(--rdm-accent-text);
+}
+.release-deliverables-modal .d-link-open {
+  color: var(--rdm-accent-text);
+}
+
+/* 暗色 */
+html.dark .release-deliverables-modal.n-card,
+html.dark .release-deliverables-modal {
+  --rdm-canvas: #1c1c1e;
+  --rdm-surface: #242426;
+  --rdm-surface-2: #2c2c2e;
+  --rdm-text: #f5f5f7;
+  --rdm-text-2: #aeaeb2;
+  --rdm-text-3: #98989d;
+  --rdm-border: rgba(255, 255, 255, 0.1);
+  --rdm-border-strong: rgba(255, 255, 255, 0.16);
+  --rdm-accent-text: #4da3ff;
+  --rdm-accent-soft: rgba(10, 132, 255, 0.18);
+}
+html.dark .release-deliverables-modal .d-card--readonly {
+  background: #202022;
+}
+html.dark .release-deliverables-modal .rdm-status--draft,
+html.dark .release-deliverables-modal .d-sop,
+html.dark .release-deliverables-modal .d-card-head .n-tag {
+  color: #c7c7cc;
+  background: rgba(142, 142, 147, 0.2);
+}
+html.dark .release-deliverables-modal .rdm-status--rejected {
+  color: #ff7a73;
+  background: rgba(255, 69, 58, 0.2);
+}
+html.dark .release-deliverables-modal .n-alert {
+  background: rgba(10, 132, 255, 0.2);
+}
+html.dark .release-deliverables-modal .n-alert .n-alert-body__content {
+  color: #64b5f6;
+}
+html.dark .release-deliverables-modal .n-alert--error-type,
+html.dark .release-deliverables-modal .n-alert.n-alert--error {
+  background: rgba(255, 69, 58, 0.2);
+}
+html.dark .release-deliverables-modal .n-alert--error-type .n-alert-body__content,
+html.dark .release-deliverables-modal .n-alert.n-alert--error .n-alert-body__content {
+  color: #ff7a73;
 }
 </style>
